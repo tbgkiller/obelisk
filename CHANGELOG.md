@@ -35,6 +35,9 @@ with a change waiting offered three and the Data page five. The rest are now an 
 (a section's own main action) or underlined text. On the Cluster page the plan's Launch
 steps back to an outline whenever the pending panel is showing its Apply now.
 
+The relay's standalone status page follows the same language. A map that is not
+answering now shows a dash for its player count rather than the last number read.
+
 ### The settings engine
 
 Every setting is declared once with a label, help text, type, range and target. The admin

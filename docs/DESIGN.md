@@ -383,9 +383,13 @@ Applied after the first pass:
 - **One filled button per page.** Section 4 lists which. `test_ui` and `test_app` count
   the filled buttons on each page.
 
+- **The relay's own status page.** `obelisk/bot.py` cannot import `ui.py`, because it
+  has to run on its own, so `STATUS_CSS` repeats the token values. `test_relay` fails
+  if the two copies differ. That page is switched off inside Obelisk and only shows
+  when the relay is run standalone.
+
 Not applied yet:
 
-- **The relay's own status page** in `obelisk/bot.py` has a separate stylesheet.
 - **Activity rows** keep their own look (`.ev`), which this spec does not define.
 
 | Today | Change to |

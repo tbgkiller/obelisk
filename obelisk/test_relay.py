@@ -422,5 +422,78 @@ check("with no history the typical range is given",
 check("nothing is said in the first minute", progress.expectation(30, 932.35) == "")
 
 
+# ---- the relay's own status page follows the design language
+#
+# It is switched off inside Obelisk, where the web UI has the port, so the only people
+# who see it are running the relay on its own - and it was the last page still drawn
+# from its own set of colours. It cannot import ui.py: this file has to run with only
+# the standard library beside it. So it repeats the token values, and this holds the
+# two copies together.
+import re as _re
+
+_ui_tokens = dict(_re.findall(r"(--[a-z-]+):([^;}]+)", ui.CSS[:ui.CSS.index("*{box-sizing")]))
+_bot_tokens = dict(_re.findall(r"(--[a-z-]+):([^;}]+)",
+                               bot.STATUS_CSS[:bot.STATUS_CSS.index("*{box-sizing")]))
+check("the status page declares tokens", len(_bot_tokens) >= 10, _bot_tokens)
+_drift = {k: (v, _ui_tokens.get(k)) for k, v in _bot_tokens.items()
+          if _ui_tokens.get(k) != v}
+check("and every one of them is the web UI's value", not _drift, _drift)
+_tok_end = bot.STATUS_CSS.index("*{box-sizing")
+_stray = sorted(set(_re.findall(r"#[0-9a-fA-F]{3,8}\b", bot.STATUS_CSS[_tok_end:])))
+check("with no literal colour below them", not _stray, _stray)
+
+_saved_servers = bot.SERVERS
+bot.SERVERS = {"The Island": ("h", 1), "Scorched Earth": ("h", 2), "Ragnarok": ("h", 3)}
+try:
+    _sr = bot.Relay()
+    _sr.map_up = {"The Island": True, "Scorched Earth": True, "Ragnarok": False}
+    # Ragnarok's 2 is the last count read before it stopped answering.
+    _sr.online_by_map = {"The Island": 4, "Scorched Earth": 0, "Ragnarok": 2}
+    _sr.online_total = 6
+    _sr._stats_file = lambda: {}
+    _bare_pg = _sr.status_html()
+    _sr._stats_file = lambda: {
+        "The Island": {"mem": "13.1 GB", "mem_pct": 82, "restarts": 0},
+        "Scorched Earth": {"mem": "9.4 GB", "mem_pct": 47, "restarts": 2},
+        "Ragnarok": {"mem": "0 GB", "mem_pct": 0, "restarts": 5}}
+    _fed_pg = _sr.status_html()
+finally:
+    bot.SERVERS = _saved_servers
+
+
+def _row(page, name):
+    return page[page.index("<td>%s</td>" % name):].split("</tr>")[0]
+
+
+check("a map that answers says Up, in a word and a class that draws a mark",
+      "<td class=ok>Up</td>" in _row(_fed_pg, "The Island"), _row(_fed_pg, "The Island"))
+check("a map that does not says Down",
+      "<td class=bad>Down</td>" in _row(_fed_pg, "Ragnarok"), _row(_fed_pg, "Ragnarok"))
+check("and its remembered player count is not printed as if it were current",
+      "<td class='num dash'>&mdash;</td>" in _row(_fed_pg, "Ragnarok")
+      and ">2<" not in _row(_fed_pg, "Ragnarok"), _row(_fed_pg, "Ragnarok"))
+check("a measured zero is still a zero, dimmed",
+      "<td class='num zero'>0</td>" in _row(_fed_pg, "Scorched Earth"),
+      _row(_fed_pg, "Scorched Earth"))
+check("memory past three quarters is marked, not only coloured",
+      "<td class='num high'>13.1 GB" in _row(_fed_pg, "The Island")
+      and "td.high::before" in bot.STATUS_CSS, _row(_fed_pg, "The Island"))
+check("and so is a map that has been restarting",
+      "<td class='num high'>2</td>" in _row(_fed_pg, "Scorched Earth"),
+      _row(_fed_pg, "Scorched Earth"))
+check("with no stats feed the columns are unknown, not empty",
+      _row(_bare_pg, "The Island").count("<td class='num dash'>&mdash;</td>") == 2,
+      _row(_bare_pg, "The Island"))
+check("the page says why, opening with the word for its kind",
+      "<div class=msg><b class=kind>Not set up.</b> Memory and restart" in _bare_pg,
+      _bare_pg[-700:])
+check("and explains the dash wherever there is one",
+      "&mdash; means that number is not known" in _bare_pg
+      and "&mdash; means that number is not known" in _fed_pg, _fed_pg[-400:])
+check("the page still names itself and refreshes itself",
+      "<meta http-equiv=refresh content=30>" in _fed_pg
+      and "<h1>%s</h1>" % bot.CLUSTER_NAME in _fed_pg, _fed_pg[:300])
+
+
 print("\nFAILURES: %s" % fails if fails else "\nall relay tests passed")
 sys.exit(1 if fails else 0)

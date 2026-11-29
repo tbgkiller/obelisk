@@ -636,64 +636,62 @@ class Relay:
         d = self.status_data()
         rows = []
         for m in d["maps"]:
-            dot = "ok" if m["up"] else "bad"
-            state = "up" if m["up"] else "DOWN"
-            mem = "-" if m["mem"] is None else m["mem"]
+            # A shape as well as a colour, and a word: a circle for up, a square for
+            # down. docs/DESIGN.md does not let colour be the only thing telling a
+            # state apart.
+            cls, state = ("ok", "Up") if m["up"] else ("bad", "Down")
+            # A map that is not answering has no player count. The relay keeps the
+            # last one it read, and printing that beside "Down" is a number nobody is
+            # vouching for.
+            if not m["up"]:
+                players = "<td class='num dash'>&mdash;</td>"
+            else:
+                players = "<td class='num%s'>%s</td>" % (
+                    "" if m["players"] else " zero", m["players"])
             pct = m["mem_pct"]
-            memcls = "warn" if (isinstance(pct, (int, float)) and pct >= 75) else ""
-            memtxt = mem if pct is None else "%s <span class=pct>(%s%%)</span>" % (mem, pct)
+            if m["mem"] is None:
+                mem = "<td class='num dash'>&mdash;</td>"
+            else:
+                high = isinstance(pct, (int, float)) and pct >= 75
+                memtxt = m["mem"] if pct is None else "%s <span class=pct>(%s%%)</span>" % (
+                    m["mem"], pct)
+                mem = "<td class='num%s'>%s</td>" % (" high" if high else "", memtxt)
             rs = m["restarts"]
-            rscls = "warn" if (isinstance(rs, int) and rs > 0) else ""
-            rows.append(
-                "<tr><td><span class='dot %s'></span>%s</td><td class=%s>%s</td>"
-                "<td class=num>%s</td><td class='num %s'>%s</td><td class='num %s'>%s</td></tr>"
-                % (dot, m["map"], dot, state, m["players"], memcls, memtxt, rscls,
-                   "-" if rs is None else rs))
+            if rs is None:
+                restarts = "<td class='num dash'>&mdash;</td>"
+            else:
+                again = isinstance(rs, int) and rs > 0
+                restarts = "<td class='num%s'>%s</td>" % (" high" if again else " zero", rs)
+            rows.append("<tr><td>%s</td><td class=%s>%s</td>%s%s%s</tr>"
+                        % (m["map"], cls, state, players, mem, restarts))
         age = d["last_refresh"]
         agetxt = "just now" if age is None or age < 5 else "%ds ago" % age
         note = ""
         if all(m["mem"] is None for m in d["maps"]):
-            note = ("<p class=note>Memory and restart columns need the host stats feed "
-                    "(cluster_stats.json). Not present yet - everything else is live.</p>")
-        return """<!doctype html><html><head><meta charset=utf-8>
+            note = ("<div class=msg><b class=kind>Not set up.</b> Memory and restart "
+                    "columns need the host stats feed (cluster_stats.json). Everything "
+                    "else on this page is live.</div>")
+        if any(not m["up"] for m in d["maps"]) or note:
+            note += ("<div class=foot>&mdash; means that number is not known: the map "
+                     "is not answering, or the host stats feed is not there.</div>")
+        return ("""<!doctype html><html><head><meta charset=utf-8>
 <meta name=viewport content="width=device-width,initial-scale=1">
-<meta http-equiv=refresh content=30><title>%s Status</title><style>
-:root{color-scheme:dark}
-body{background:#12151a;color:#e6e9ef;font:14px/1.5 ui-sans-serif,system-ui,-apple-system,Segoe UI,Roboto,sans-serif;margin:0;padding:24px}
-.wrap{max-width:860px;margin:0 auto}
-h1{font-size:18px;margin:0 0 2px;letter-spacing:.3px}
-.sub{color:#8b94a3;font-size:12px;margin-bottom:18px}
-.cards{display:flex;gap:12px;flex-wrap:wrap;margin-bottom:18px}
-.card{background:#1a1f27;border:1px solid #262d38;border-radius:10px;padding:12px 16px;min-width:130px}
-.card .k{color:#8b94a3;font-size:11px;text-transform:uppercase;letter-spacing:.6px}
-.card .v{font-size:22px;font-weight:600;margin-top:2px}
-table{width:100%%;border-collapse:collapse;background:#1a1f27;border:1px solid #262d38;border-radius:10px;overflow:hidden}
-th{text-align:left;font-size:11px;text-transform:uppercase;letter-spacing:.6px;color:#8b94a3;padding:10px 14px;border-bottom:1px solid #262d38}
-td{padding:10px 14px;border-bottom:1px solid #20262f}
-tr:last-child td{border-bottom:none}
-.num{text-align:right;font-variant-numeric:tabular-nums}
-.dot{display:inline-block;width:8px;height:8px;border-radius:50%%;margin-right:9px;vertical-align:middle}
-.dot.ok{background:#3fb950}.dot.bad{background:#f85149}
-td.ok{color:#3fb950}td.bad{color:#f85149;font-weight:600}
-.warn{color:#d29922}
-.pct{color:#8b94a3;font-size:12px}
-.note{color:#8b94a3;font-size:12px;margin-top:14px}
-.foot{color:#5b6472;font-size:11px;margin-top:16px}
-</style></head><body><div class=wrap>
-<h1>%s</h1>
-<div class=sub>read-only status &middot; auto-refreshes every 30s</div>
+<meta http-equiv=refresh content=30><title>%s Status</title><style>%s</style></head><body><div class=wrap>
+<header><h1>%s</h1>
+<div class=sub>Read-only status. This page refreshes itself every 30 seconds.</div></header>
 <div class=cards>
 <div class=card><div class=k>Players online</div><div class=v>%s</div></div>
-<div class=card><div class=k>Maps up</div><div class=v>%s / %s</div></div>
-<div class=card><div class=k>Next wild wipe</div><div class=v style=font-size:16px>%s</div></div>
+<div class=card><div class=k>Maps up</div><div class=v>%s of %s</div></div>
+<div class=card><div class=k>Next wild wipe</div><div class="v small">%s</div></div>
 </div>
 <table><tr><th>Map</th><th>State</th><th class=num>Players</th><th class=num>Memory</th><th class=num>Restarts</th></tr>
 %s
 </table>
 %s
-<div class=foot>RCON polled %s &middot; wipe schedule %s</div>
-</div></body></html>""" % (CLUSTER_NAME, CLUSTER_NAME, d["total"], d["maps_up"], d["maps_total"], d["next_wipe"],
-                           "\n".join(rows), note, agetxt, d["wipe_times"])
+<div class=foot>Maps were last asked %s. Wipe schedule: %s.</div>
+</div></body></html>""" % (CLUSTER_NAME, STATUS_CSS, CLUSTER_NAME, d["total"], d["maps_up"],
+                           d["maps_total"], d["next_wipe"], "\n".join(rows), note, agetxt,
+                           d["wipe_times"]))
 
     async def status_server(self):
         if STATUS_PORT <= 0:
@@ -1009,6 +1007,57 @@ async def run_discord(relay):
 
 
 # What the Discord side is doing, for the page. "off" until there is a token to use.
+# The standalone status page's stylesheet. It follows docs/DESIGN.md, and it repeats the
+# token values from ui.py rather than importing them: this file still has to run on its
+# own, with nothing but the standard library beside it. test_relay holds the two copies
+# to the same values, so a token changed in one place and not the other fails the suite.
+STATUS_CSS = """
+:root{color-scheme:dark;
+  --bg:#111c28;--surface:#192635;--surface-raised:#213142;
+  --border:#2c3d50;
+  --ink:#e8edf2;--ink-muted:#a3b1c0;--ink-faint:#97a5b4;
+  --ok:#7fd18f;
+  --refused:#ffc46b;--refused-bg:#2e2614;--refused-border:#7d642f;
+  --broken:#ff9d94;
+  --unknown:#c9a0ff;
+  --radius-sm:3px;--radius-md:4px;
+  --sans:ui-sans-serif,system-ui,-apple-system,Segoe UI,Roboto,sans-serif;
+  --mono:ui-monospace,SFMono-Regular,Menlo,monospace}
+*{box-sizing:border-box}
+body{background:var(--bg);color:var(--ink);font:15px/1.55 var(--sans);margin:0;padding:20px}
+.wrap{max-width:860px;margin:0 auto}
+header{background:var(--surface);margin:-20px -20px 14px;padding:16px 20px 12px;
+  box-shadow:0 0 0 100vmax var(--surface),0 1px 0 100vmax var(--border);
+  clip-path:inset(0 -100vmax -1px -100vmax)}
+h1{font-size:26px;line-height:1.2;font-weight:700;margin:0 0 4px}
+.sub{color:var(--ink-muted);font-size:12px}
+.cards{display:flex;gap:10px;flex-wrap:wrap;margin-bottom:10px}
+.card{background:var(--surface);border:1px solid var(--border);border-radius:var(--radius-md);padding:10px 16px;min-width:130px}
+.card .k{color:var(--ink-muted);font:600 11px/1.4 var(--mono);text-transform:uppercase;letter-spacing:.7px}
+.card .v{font:600 22px/1.3 var(--mono);margin-top:2px}
+.card .v.small{font-size:16px;line-height:1.8}
+table{width:100%;border-collapse:separate;border-spacing:0;background:var(--surface);border:1px solid var(--border);border-radius:var(--radius-md);overflow:hidden}
+th{text-align:left;font:600 11px/1.4 var(--mono);text-transform:uppercase;letter-spacing:.7px;color:var(--ink);background:var(--surface-raised);padding:6px 12px;border-bottom:1px solid var(--border)}
+td{padding:4px 12px}
+tr:nth-child(odd)>td{background:var(--surface-raised)}
+.num{text-align:right;font-family:var(--mono);font-variant-numeric:tabular-nums}
+td.zero{color:var(--ink-faint)}
+td.dash{color:var(--unknown);font-weight:700}
+td.ok,td.bad{font:600 13px/1.4 var(--mono)}
+td.ok{color:var(--ok)}
+td.bad{color:var(--broken)}
+td.ok::before,td.bad::before,td.high::before{content:"";display:inline-block;width:8px;height:8px;margin-right:7px;background:currentColor}
+td.ok::before{border-radius:50%}
+td.bad::before{border-radius:1px}
+td.high{color:var(--refused);font-weight:700}
+td.high::before{border-radius:1px;transform:rotate(45deg)}
+.pct{color:var(--ink-muted);font-size:12px;font-weight:400}
+.msg{background:var(--refused-bg);border:1px solid var(--refused-border);border-radius:var(--radius-md);padding:10px 13px;margin:10px 0;font-size:13px}
+.kind{font-weight:700;margin-right:4px;color:var(--refused)}
+.foot{color:var(--ink-muted);font-size:12px;margin-top:10px}
+@media (max-width:560px){table{display:block;overflow-x:auto}}
+"""
+
 DISCORD_STATUS = {"state": "off", "why": "", "since": 0.0}
 
 # The last thing said about Discord, so a connection that fails every five minutes for
