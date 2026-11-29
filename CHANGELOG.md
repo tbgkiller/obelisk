@@ -23,6 +23,13 @@ progress, a running activity row, the "changed" tag and the setup steps no longe
 it. Under Apply, "players are online" is drawn as a refusal and "a map did not answer" as
 an unknown; both used to be the red of a fault.
 
+Every message now opens with the word for its kind - "Not applied.", "Broken.",
+"Unknown.", "Done." - so the kind does not rest on the colour of its box. Each of about
+ninety messages was read and given its real kind on the way: an available update, a
+missing admin password and a rejected setting are no longer drawn as faults, a version
+check that failed is an unknown rather than a footnote, and a finished action says
+"Done." in green.
+
 ### The settings engine
 
 Every setting is declared once with a label, help text, type, range and target. The admin

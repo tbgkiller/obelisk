@@ -25,7 +25,7 @@ Five colours carry meaning. Each means one thing and is used for nothing else.
 | --- | --- | --- | --- |
 | `--action` | The main action | The fill of the one primary button on a view | Progress, tags, callouts, decoration |
 | `--ok` | Working, and Obelisk checked | A serving map, a finished step, an up-to-date build | Anything nobody checked |
-| `--refused` | It did not happen and nothing broke | A refused Apply, players online, a rejected field value, a feature not set up | A crash or a failed job |
+| `--refused` | Nothing broke, but it was held back or needs you | A refused Apply, players online, a rejected field value, a feature not set up, a warning before something that cannot be undone | A crash or a failed job |
 | `--broken` | Something failed and needs fixing | A crash loop, a failing background job, Docker not connected | A refusal or an unknown |
 | `--unknown` | Obelisk could not check | A map that did not answer, a version check that failed | Zero, empty, "none" |
 
@@ -183,6 +183,23 @@ is in `--ink`, with its first clause in bold.
 A refusal appears on the page where the button was pressed, directly above that button.
 Do not stack more than two messages: if three things are wrong, say the cause.
 
+Amber carries more than one case, so its kind word names which. These are the words in
+use; pick the one that fits before coining another.
+
+| Kind word | Case |
+| --- | --- |
+| Not applied. / Not saved. / Not started. / Not stopped. / Not restored. / Not sent. / Not signed in. / Not done. | An action was refused. "Not done." is the fallback when the caller only has a sentence. |
+| Not set up. / Not connected. / Not available. / Not watching. / Not ready. | A feature is off, missing or waiting on a setting. |
+| Not up to date. | A newer version exists. |
+| Careful. / Confirm. / Cannot be undone. | A warning before an action, in rising order of weight. |
+| Nothing to restore. | The thing asked for is not there. |
+
+Neutral messages that report progress open with the action and a colon in place of
+"Note.": "Working:", "Applying now:".
+
+In code, a message is either `ui.say(kind, html, word)` or a literal that opens with
+`<b class=kind>`. `test_ui` reads `ui.py` and `app.py` and fails on one that does not.
+
 ### Sections and settings rows
 
 A section is a `--surface` box with a `--border` edge. Its title sits on a
@@ -336,17 +353,22 @@ Applied: every row of the table except the kind word, and the tokens are declare
 at the top of the stylesheet. `test_ui` fails if a literal colour appears below them, or
 if `--action` is used by anything but the button.
 
+Applied after the first pass:
+
+- **Kind words.** Every message opens with the word for its kind.
+- **Messages in the wrong colour.** Each message was read and given its real kind. The
+  ones that moved: an available update, "before this cluster can start", a rejected
+  setting, plan problems, the cloud and backup cautions, and the server image updating
+  itself were red and are amber. A version check that failed, a count that has gone
+  stale, and "no map answered" were grey or amber and are violet. Results of a finished
+  action were grey notes and are green "Done." messages.
+
 Not applied yet:
 
-- **Kind words.** Messages carry a shaped mark for their kind (diamond, square, hollow
-  circle) but not the word ("Not applied.", "Broken."). Adding the word means deciding,
-  for each of about 80 messages, which kind it really is.
-- **Messages in the wrong colour.** Several `.problem` messages are refusals, cautions or
-  "not set up" notices, not faults. The pending panel and the setup page are corrected;
-  the rest need the same audit as the kind words.
 - **One primary button per view.** Every plain `button` is still filled. Pages with two
   need one of them marked secondary.
 - **The relay's own status page** in `obelisk/bot.py` has a separate stylesheet.
+- **Activity rows** keep their own look (`.ev`), which this spec does not define.
 
 | Today | Change to |
 | --- | --- |

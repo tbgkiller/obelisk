@@ -124,17 +124,18 @@ td.bad::before{border-radius:1px}
   border-radius:var(--radius-md);padding:9px 11px;font-weight:500;cursor:pointer;margin:0}
 .presets{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:6px}
 /* A message is a tinted box with its sentence in the ordinary text colour. The kind is
-   carried by the box and by a mark in front: a diamond for "this did not happen and
-   nothing broke", a square for "this is broken", a hollow circle for "this could not
-   be checked". Colour is never the only thing saying which. */
-.note,.problem,.warn,.unsure{border-radius:var(--radius-md);padding:10px 13px;margin:10px 0;font-size:13px;color:var(--ink)}
+   carried by the box and by the word it opens with - "Not applied.", "Broken.",
+   "Unknown." - which say() and the literals in this file put there. Colour is never
+   the only thing saying which. */
+.note,.problem,.warn,.unsure,.finished{border-radius:var(--radius-md);padding:10px 13px;margin:10px 0;font-size:13px;color:var(--ink)}
+.finished{background:var(--ok-bg);border:1px solid var(--ok-border)}
 .note{background:var(--surface-raised);border:1px solid var(--border)}
 .unsure{background:var(--unknown-bg);border:1px solid var(--unknown-border)}
-:is(.warn,.problem,.unsure,.staged):not(.ev)::before{content:"";display:inline-block;box-sizing:border-box;width:8px;height:8px;margin-right:9px}
-.warn:not(.ev)::before{background:var(--refused);border-radius:1px;transform:rotate(45deg)}
-.problem:not(.ev)::before{background:var(--broken);border-radius:1px}
-.unsure::before{border:2px solid var(--unknown);border-radius:50%}
-.staged::before{background:var(--ok);border-radius:50%}
+.kind{font-weight:700;margin-right:4px;color:var(--ink-muted)}
+.warn>.kind{color:var(--refused)}
+.problem>.kind{color:var(--broken)}
+.unsure>.kind{color:var(--unknown)}
+.finished>.kind,.staged>.kind{color:var(--ok)}
 /* Three states, three colours - the same rule the version panel keeps. Amber is
    "this is not set up", which is neither the grey of a thing that worked nor the
    red of a thing that broke. Collapsing it into either one is how a cloud nobody
@@ -668,7 +669,7 @@ def render_map_overrides(store, map_key, queued=None, clears=()):
 
     waiting_note = ""
     if queued or clears:
-        waiting_note = ('<div class=warn>%d change%s saved and waiting for this map to '
+        waiting_note = ('<div class=note><b class=kind>Waiting.</b> %d change%s saved and waiting for this map to '
                         'restart. It is running now, so the world it is in does not '
                         'change under the people on it.</div>'
                         % (len(queued) + len(clears),
@@ -708,11 +709,11 @@ def render_version(info):
             (running, _e(short(info.get("digest")))))
 
     if info.get("problem"):
-        body += ('<div class=note>Could not check for a newer version: %s. '
+        body += ('<div class=unsure><b class=kind>Unknown.</b> Could not check for a newer version: %s. '
                  'That is not the same as being up to date - it means we do not '
                  'know.</div>' % _e(info["problem"]))
     elif info.get("update_available"):
-        body += ('<div class=problem><strong>An update is available.</strong> '
+        body += ('<div class=warn><b class=kind>Not up to date.</b> <strong>An update is available.</strong> '
                  'Published image is <code>%s</code>. Apply it from the Unraid '
                  '<b>Docker</b> page: click the <b>Obelisk</b> icon and choose '
                  '<b>Apply Update</b> - or <b>Force Update</b> if the page still says '
@@ -720,7 +721,7 @@ def render_version(info):
                  'cluster and saves are untouched by an update.</div>'
                  % _e(short(info.get("published"))))
     else:
-        body += '<div class=note>Up to date.</div>'
+        body += '<div class=note><b class=kind>Note.</b> Up to date.</div>'
     return '<fieldset><legend>Obelisk version</legend>%s</div></fieldset>' % body
 
 
@@ -775,7 +776,7 @@ def render_ark_update(store, status, ready=None, job=None, owns=True,
     if not status.get("build") and not status.get("mods"):
         # Never looked yet, which is not the same as "could not check" and must not
         # render as a row of unknowns that look like failures.
-        return ('<fieldset><legend>ARK build and mods</legend><div class=note>'
+        return ('<fieldset><legend>ARK build and mods</legend><div class=note><b class=kind>Note.</b> '
                 'Not checked yet. Obelisk asks Steam and CurseForge shortly after it '
                 'starts, and every half hour after that.</div></fieldset>')
 
@@ -843,7 +844,7 @@ def render_ark_update(store, status, ready=None, job=None, owns=True,
             stale = ('<div class=help><b>Something newer has appeared since this was '
                      'staged.</b> This is still proved and still safe to apply; the '
                      'staging server is rehearsing the newer one now.</div>')
-        staged = ('<div class=staged><b>Staged and verified.</b> Build <code>%s</code> '
+        staged = ('<div class=staged><b class=kind>Done.</b> <b>Staged and verified.</b> Build <code>%s</code> '
                   'with %d mod%s booted cleanly on the staging server — '
                   '<b>verified by staging boot at %s</b>.<div class=help>%s</div>%s</div>'
                   % (_e(ready.get("build")), len(loaded),
@@ -853,18 +854,18 @@ def render_ark_update(store, status, ready=None, job=None, owns=True,
     else:
         failed = (store.data.get("ark_update") or {}).get("primed")
         if isinstance(failed, dict) and not failed.get("ok"):
-            staged = ('<div class=problem><b>The last rehearsal failed, so there is '
+            staged = ('<div class=problem><b class=kind>Broken.</b> <b>The last rehearsal failed, so there is '
                       'nothing safe to apply.</b><div class=help>%s</div></div>'
                       % _e("; ".join(failed.get("problems") or [])))
         else:
-            staged = ('<div class=note>Nothing staged yet. Priming downloads the new '
+            staged = ('<div class=note><b class=kind>Note.</b> Nothing staged yet. Priming downloads the new '
                       'build and fetches the mods on the staging server — your cluster '
                       'keeps running throughout.</div>')
 
     busy = (job or {}).get("state") == "running"
     step = _e((job or {}).get("step") or "")
     if busy:
-        buttons = ('<div class=note>Working: %s <span class=help>This page updates '
+        buttons = ('<div class=note><b class=kind>Working:</b> %s <span class=help>This page updates '
                    'itself.</span></div>' % (step or "starting"))
     else:
         buttons = ""
@@ -920,7 +921,7 @@ def render_ark_update(store, status, ready=None, job=None, owns=True,
             # also refusal and log text and may be reworded, and a reword must not be
             # able to change what colour the page paints it.
             if why_not == updatesctl.UNREADABLE:
-                buttons += ('<div class=warn><b>Could not check</b> &mdash; %s. '
+                buttons += ('<div class=unsure><b class=kind>Unknown.</b> <b>Could not check</b> &mdash; %s. '
                             'Apply is held until it can be read.</div>' % _e(why_not))
             else:
                 # The engine's sentence verbatim, not a paraphrase of it. It has to
@@ -941,17 +942,17 @@ def render_ark_update(store, status, ready=None, job=None, owns=True,
                 # engine's own template, for the same reason as the amber above.
                 already = why_not == updatesctl.ALREADY_RUNNING % (
                     (ready or {}).get("build") or "")
-                buttons += ('<div class=note><b>Apply is off</b> &mdash; %s.%s</div>'
+                buttons += ('<div class=note><b class=kind>Note.</b> <b>Apply is off</b> &mdash; %s.%s</div>'
                             % (_e(why_not),
                                ' Obelisk does not reinstall a build the cluster is '
                                'already on.' if already else ''))
 
     warn = ""
     if not staging_on:
-        warn += ('<div class=note>The staging server is off, so updates cannot be '
+        warn += ('<div class=note><b class=kind>Note.</b> The staging server is off, so updates cannot be '
                  'rehearsed. Turn it on under <b>Resources</b> to prime updates.</div>')
     if not owns:
-        warn += ('<div class=problem>The server image is applying ARK updates itself, '
+        warn += ('<div class=warn><b class=kind>Careful.</b> The server image is applying ARK updates itself, '
                  'so Obelisk will not - two update systems on one cluster means two '
                  'restarts nobody scheduled. It updates inside your update window with '
                  'no warning and no check that the new build loads with your mods. '
@@ -1167,7 +1168,7 @@ def render_loop_failures(rows):
         % (_e(r.get("label")), int(r.get("count") or 0), _e(r.get("error")),
            max(0, int(((r.get("retry_at") or 0) - time.time()) // 60)))
         for r in rows)
-    return ('<div class=problem><b>A background job keeps failing.</b> Obelisk is '
+    return ('<div class=problem><b class=kind>Broken.</b> <b>A background job keeps failing.</b> Obelisk is '
             'backing off and will keep retrying. This is a bug: the error below and '
             '<code>docker logs</code> are what to report.<ul>%s</ul></div>' % items)
 
@@ -1212,7 +1213,7 @@ def render_discord(d):
     if d.get("state") == "off":
         return ('<div class=help>Discord: off &mdash; %s.</div>'
                 % _e(d.get("why") or "not set up"))
-    return '<div class=warn>Discord: %s</div>' % _e(d.get("why") or d.get("state"))
+    return '<div class=warn><b class=kind>Not connected.</b> Discord: %s</div>' % _e(d.get("why") or d.get("state"))
 
 
 def render_boot(maps):
@@ -1333,12 +1334,12 @@ def render_pending(rows, job=None, players=None, primed=None):
                         _e(primed.get("build"))))
 
     n = len(rows) + (1 if primed else 0)
-    head = ('<div class=note><b>%d change%s pending.</b> They apply together in one '
+    head = ('<div class=note><b class=kind>Note.</b> <b>%d change%s pending.</b> They apply together in one '
             'restart, when the cluster is empty or at the next scheduled restart.</div>'
             % (n, "" if n == 1 else "s"))
 
     if (job or {}).get("state") == "running":
-        buttons = ('<div class=note>Applying now: %s</div>'
+        buttons = ('<div class=note><b class=kind>Applying now:</b> %s</div>'
                    % _e(job.get("step") or "starting"))
     elif (job or {}).get("state") == "done" and job.get("what") == "apply"             and not job.get("ok"):
         # A refused apply has to be said where the button was pressed. It used to go
@@ -1366,12 +1367,12 @@ def job_result(job):
     what = {"apply": "Apply", "prime": "Prime"}.get(job.get("what"), "Update")
     when = time.strftime("%H:%M", time.localtime(job.get("finished") or time.time()))
     if job.get("ok"):
-        return '<div class=note><b>%s finished %s.</b> %s</div>' % (
+        return '<div class=finished><b class=kind>Done.</b> <b>%s finished %s.</b> %s</div>' % (
             what, when, _e(job["message"]))
     if job.get("refused"):
-        return ('<div class=warn><b>%s did not start (%s)</b> &mdash; %s</div>'
+        return ('<div class=warn><b class=kind>Not started.</b> <b>%s did not start (%s)</b> &mdash; %s</div>'
                 % (what, when, _e(job["message"])))
-    return ('<div class=problem><b>%s failed (%s)</b> &mdash; %s</div>'
+    return ('<div class=problem><b class=kind>Broken.</b> <b>%s failed (%s)</b> &mdash; %s</div>'
             % (what, when, _e(job["message"])))
 
 
@@ -1383,10 +1384,10 @@ def _pending_buttons(players):
     # for something broken, and nothing here is.
     note = ""
     if silent:
-        note = ('<div class=unsure>%d map(s) did not answer, so it is not known '
+        note = ('<div class=unsure><b class=kind>Unknown.</b> %d map(s) did not answer, so it is not known '
                 'whether anyone is on them.</div>' % len(silent))
     elif total:
-        note = ('<div class=warn>%d player(s) are online - applying now would '
+        note = ('<div class=warn><b class=kind>Careful.</b> %d player(s) are online - applying now would '
                 'restart their servers.</div>' % total)
     return (note +
             '<button type=submit name=apply value=1>Apply now</button> '
@@ -1410,7 +1411,7 @@ def render_events(items, jobs=None, limit=None, compact=False):
     """
     if not items and not any((j or {}).get("state") == "running"
                              for j in (jobs or {}).values()):
-        return ('<fieldset><legend>Activity</legend><div class=note>Nothing has '
+        return ('<fieldset><legend>Activity</legend><div class=note><b class=kind>Note.</b> Nothing has '
                 'happened yet. Backups, updates, restores and cluster changes all '
                 'appear here as they run.</div></fieldset>')
 
@@ -1636,7 +1637,7 @@ def render_settings(store, mods="", signin=""):
     todo = store.readiness()
     banner = ""
     if todo:
-        banner = ('<div class=problem>Before this cluster can start: %s</div>'
+        banner = ('<div class=warn><b class=kind>Not set up.</b> Before this cluster can start: %s</div>'
                   % _e(", ".join(b["label"] for b in todo)))
 
     known = sum(1 for s in SETTINGS if s.get("default_known"))
@@ -1686,7 +1687,27 @@ NOTHING_ANSWERED_WHY = ("no map answered the last poll, so this is not an empty 
                         "reachable before restarting anything.")
 
 
-def warn_block(text):
+def say(kind, html, word=None):
+    """One message: a box in the colour of its kind, opening with the kind as a word.
+
+    The word is the point. A box that is only amber or only red says which kind it is
+    to somebody who can tell the colours apart and to nobody else, and docs/DESIGN.md
+    does not let colour carry a meaning on its own. `html` is finished markup: escape
+    anything that came from outside before passing it in.
+    """
+    cls, default = KINDS[kind]
+    return '<div class=%s><b class=kind>%s.</b> %s</div>' % (cls, _e(word or default), html)
+
+
+# kind -> (the class that draws it, the word it opens with unless a better one is given).
+# Amber is "nothing broke, but this was held back or needs you": a refusal, a thing not
+# set up, a warning before something that cannot be undone. Red is only ever a fault.
+KINDS = {"note": ("note", "Note"), "done": ("finished", "Done"),
+         "refused": ("warn", "Not done"), "broken": ("problem", "Broken"),
+         "unknown": ("unsure", "Unknown")}
+
+
+def warn_block(text, word="Not done"):
     """A sentence in the amber that means "this did not happen, and nothing broke".
 
     _cluster_body's refusal slot takes finished markup, because the stop guard builds
@@ -1694,12 +1715,12 @@ def warn_block(text):
     sentence, and this is how it gets into the same slot without each caller writing
     its own div.
     """
-    return '<div class=warn>%s</div>' % _e(text)
+    return say("refused", _e(text), word)
 
 
-def _unavailable(subject, why):
-    """"<subject> are not available - <why>", in the amber that means "not set up"."""
-    return '<div class=warn>%s are not available &mdash; %s</div>' % (subject, why)
+def _unavailable(subject, why, kind="refused", word="Not set up"):
+    """"<subject> are not available - <why>": amber for not set up, violet for unknown."""
+    return say(kind, '%s are not available &mdash; %s' % (subject, why), word)
 
 
 DASH_MEANS = ("\u2014 means that map's player count is not known: it did not answer "
@@ -1744,7 +1765,7 @@ def render_status(status, players=None, addresses=None, host_known=True):
     if not status:
         return ""
     if not status.get("docker_ok"):
-        return ('<div class=problem><strong>Docker not connected.</strong> %s</div>'
+        return ('<div class=problem><b class=kind>Broken.</b> <strong>Docker not connected.</strong> %s</div>'
                 % _e(status.get("docker_detail", "")))
     if not status.get("compose_exists"):
         # Nothing, not a note. The page's own readiness line says the cluster is not
@@ -1803,12 +1824,12 @@ def render_status(status, players=None, addresses=None, host_known=True):
         # compose_exists and offer #run. Without the id those are two links to nowhere,
         # in the state an operator is in every time they stop the cluster. The note
         # stands in for the table, so it answers to the table's name.
-        return ('<div class=note id=run>The cluster is defined but nothing is '
+        return ('<div class=note id=run><b class=kind>Note.</b> The cluster is defined but nothing is '
                 'running.</div>')
     banner = ""
     bad = [s for s in status.get("services", []) if s.get("level") == "bad"]
     if bad:
-        banner = ('<div class=problem><strong>%d map%s failing to start.</strong> This '
+        banner = ('<div class=problem><b class=kind>Broken.</b> <strong>%d map%s failing to start.</strong> This '
                   'is not a slow first start - the server keeps aborting and restarting. '
                   'Open the row below for the reason.</div>'
                   % (len(bad), "" if len(bad) == 1 else "s"))
@@ -1832,12 +1853,14 @@ def render_status(status, players=None, addresses=None, host_known=True):
         # empty measurement rendered as "0 players online" is the ghost zero again at
         # cluster scale. It is also the worst one: a glance at "0 online, just now" is
         # exactly what precedes restarting maps that were perfectly fine.
-        head = _unavailable("Player counts", NOTHING_ANSWERED_WHY)
+        head = _unavailable("Player counts", NOTHING_ANSWERED_WHY, "unknown", "Unknown")
     else:
         stale = int(players.get("age") or 0) > STALE_AFTER
-        head = ('<div class="%s"><b>%d player%s online</b> across %d map%s '
+        # A count that has stopped refreshing is not a count of now. It was amber, as
+        # if something had been refused; what it is, is a number nobody can vouch for.
+        head = ('<div class=%s><b class=kind>%s.</b> <b>%d player%s online</b> across %d map%s '
                 '<span class=help>&middot; %s%s</span></div>'
-                % ("warn" if stale else "note",
+                % ("unsure" if stale else "note", "Out of date" if stale else "Note",
                    int(players.get("total") or 0),
                    "" if int(players.get("total") or 0) == 1 else "s",
                    covered, "" if covered == 1 else "s",
@@ -1916,7 +1939,7 @@ def render_stop_warning(counts, silent=()):
         lines.append("%s did not answer, so it is not known whether anyone is on %s."
                      % (_e(_and(quiet)), "it" if len(quiet) == 1 else "them"))
     lines.append('Nothing has been stopped. Wait until they are off, or stop anyway.')
-    return ('<div class=warn>%s</div>'
+    return ('<div class=warn><b class=kind>Not stopped.</b> %s</div>'
             '<form method=post action="/admin/stop" style="margin:-4px 0 14px">'
             '<input type=hidden name=force value="1">'
             '<button class=ghost type=submit>Stop anyway</button></form>'
@@ -1957,8 +1980,7 @@ def render_stop_panel(job):
                     _e(job.get("step") or "starting")))
     elif state == "done":
         text = job.get("message") or ""
-        inner = ('<div class="%s">%s</div>'
-                 % ("note" if job.get("ok") else "problem", _e(text))) if text else ""
+        inner = say("done" if job.get("ok") else "broken", _e(text)) if text else ""
     else:
         inner = ""
     return inner
@@ -2033,7 +2055,7 @@ def render_crash_watch(on, policy, stood_down=None):
     from .cluster import _and
     out = ""
     if on and str(policy) == "unless-stopped":
-        out += ('<div class=warn>The crash watch is switched on but standing down: the '
+        out += ('<div class=warn><b class=kind>Not watching.</b> The crash watch is switched on but standing down: the '
                 'restart policy is set to <code>unless-stopped</code>, so Docker has '
                 'this job and Obelisk will not. Only one of them gets to do it, or they '
                 'fight. A container keeps the policy it was created with, so any map you '
@@ -2043,7 +2065,7 @@ def render_crash_watch(on, policy, stood_down=None):
     stood = sorted(stood_down or [])
     if stood:
         one = len(stood) == 1
-        out += ("<div class=problem>The crash watch has given up on %s. %s still down "
+        out += ("<div class=problem><b class=kind>Broken.</b> The crash watch has given up on %s. %s still down "
                 "and nothing automatic will start %s again - something is wrong with "
                 "%s rather than with %s luck. Check the log on this page, then start "
                 "%s yourself once you have dealt with it.</div>"
@@ -2130,7 +2152,7 @@ def render_held_down(maps, states=None, auto=False, tried=None):
         advice = " ".join(said) if len(damaged) == len(maps) else (
             advice + " " + " ".join(said))
 
-    return ('<div class=problem><b>%s %s still stopped after a refused update.</b> '
+    return ('<div class=problem><b class=kind>Broken.</b> <b>%s %s still stopped after a refused update.</b> '
             'The %s %s %s could not be read, so %s not started - the files are '
             'being left exactly as they are.'
             '<div class=help style="margin-top:6px">Launch and Apply and restart will '
@@ -2770,7 +2792,7 @@ def _console_world(world, damaged=False):
         # Beside the stat, because the stat on its own is reassuring - a world of a
         # plausible size, written at a plausible time - and this map is down precisely
         # because that file will not open.
-        said += ('<div class=problem>%s</div>' % _e(WORLD_DAMAGED))
+        said += ('<div class=problem><b class=kind>Broken.</b> %s</div>' % _e(WORLD_DAMAGED))
     return said
 
 
@@ -2809,7 +2831,7 @@ def _console_ask(name, key, command):
     the light one. Honest sentence, inverted colour, and at four in the morning the
     colour wins.
     """
-    return ('<div class=warn><b>Send <code>%s</code> to %s?</b> This will %s. '
+    return ('<div class=warn><b class=kind>Confirm.</b> <b>Send <code>%s</code> to %s?</b> This will %s. '
             'Nothing has been sent yet.</div>'
             '<form method=post action="/admin/cluster/map/%s/rcon">'
             '<input type=hidden name=command value="%s">'
@@ -2862,7 +2884,7 @@ def render_console(name, key, world=None, result=None, ask="", refusal="",
             '<div class=help>%s</div><div class=help>%s</div>%s%s%s%s'
             '</fieldset>'
             % (_e(name), _e(CONSOLE_IS), _e(CONSOLE_ANSWERS),
-               warn_block(refusal) if refusal else "",
+               warn_block(refusal, "Not sent") if refusal else "",
                _console_result(name, result), _console_world(world, world_damaged),
                ask or form))
 
@@ -2898,7 +2920,7 @@ def render_map(name, key, row=None, address="", host_known=True, points=None,
     back_to = "/admin/cluster#run" if launched else "/admin/cluster#maps"
     if not row:
         return ('<div class=jump><a href="%s">Back to the cluster</a></div>'
-                '<div class=warn>%s is not in this cluster\u2019s plan. Tick it under '
+                '<div class=warn><b class=kind>Not set up.</b> %s is not in this cluster\u2019s plan. Tick it under '
                 '<b>Maps</b> to add it.</div>' % (back_to, _e(name)))
     facts = (("Game port", str(row.get("game_port") or "")),
              ("RCON port", str(row.get("rcon_port") or "")),
@@ -2926,7 +2948,7 @@ def render_map(name, key, row=None, address="", host_known=True, points=None,
                               wipe_times=wipe_times)
     if not saves:
         saves = ('<fieldset><legend>Quick restore points</legend>'
-                 '<div class=note>No dated saves for %s yet. ARK writes one every '
+                 '<div class=note><b class=kind>Note.</b> No dated saves for %s yet. ARK writes one every '
                  '15 minutes once the map has been running.</div></fieldset>'
                  % _e(name))
     # The boxes themselves now, not a link to a page that had ten maps' worth of them
@@ -3059,7 +3081,7 @@ def render_maps_editor(store, running=False, refusal="", refusal_at="maps",
     if running and keys:
         # Said here rather than in a help string on another page. This is the moment
         # somebody is about to change a cluster people are playing on.
-        warn = ('<div class=warn>This cluster is running. You can <b>add</b> a map - it '
+        warn = ('<div class=warn><b class=kind>Careful.</b> This cluster is running. You can <b>add</b> a map - it '
                 'goes on the end, where it moves nobody else\u2019s ports - and that is '
                 'queued until the maps are next recreated. Reordering and removing are '
                 'not offered until the cluster is stopped, because both move the ports '
@@ -3144,7 +3166,7 @@ def render_maps_editor(store, running=False, refusal="", refusal_at="maps",
             '</form>%s'
             '</fieldset>'
             % (warn_block(top_refusal) if top_refusal else "",
-               ('<div class=note>%s</div>' % _e(message)) if message else "", warn,
+               ('<div class=finished><b class=kind>Done.</b> %s</div>' % _e(message)) if message else "", warn,
                "".join(rows), catalogue,
                " That needs the cluster stopped." if running else "", presets,
                # Open after a result of either kind. A refusal that hides the form it
@@ -3275,8 +3297,8 @@ def render_cluster(store, plan, status=None, roster=None, web_address="",
                                    % (_e(r["map"]), _e(r["name"]))
                                    for r in plan["maps"]))
 
-    msgs = "".join('<div class=problem>%s</div>' % _e(p) for p in plan["problems"])
-    msgs += "".join('<div class=note>%s</div>' % _e(n) for n in plan["notes"])
+    msgs = "".join('<div class=warn><b class=kind>Not ready.</b> %s</div>' % _e(p) for p in plan["problems"])
+    msgs += "".join('<div class=note><b class=kind>Note.</b> %s</div>' % _e(n) for n in plan["notes"])
 
     up = (status or {}).get("running", 0)
     if up:
@@ -3354,7 +3376,7 @@ def render_setup(setup_needed=True, error="", has_password=False):
     Console, which prints only the code, rather than a log that can be enormous.
     """
     # A code that was not accepted is a refusal: nothing broke and nothing changed.
-    err = warn_block(error) if error else ""
+    err = warn_block(error, "Not signed in") if error else ""
     if not setup_needed:
         return _render_signin(err, has_password)
     return ('%s'
@@ -3418,9 +3440,9 @@ def render_signin_settings(has_password, message="", refusal=""):
     """The Settings section that sets, changes or removes the sign-in password."""
     note = ""
     if refusal:
-        note = '<div class=problem>%s</div>' % _e(refusal)
+        note = '<div class=warn><b class=kind>Not saved.</b> %s</div>' % _e(refusal)
     elif message:
-        note = '<div class=ok>%s</div>' % _e(message)
+        note = '<div class=finished><b class=kind>Done.</b> %s</div>' % _e(message)
     state = ("A password is set. Signing in on a new device takes the password or the "
              "setup code." if has_password else
              "No password yet, so a new device needs the setup code from the Docker "
@@ -3500,7 +3522,7 @@ def render_mods(store, health=None, found=None, problem="", known=None,
     broken = [m for m, h in health.items() if h.get("status") in ("stub", "missing")]
     banner = ""
     if broken:
-        banner = ('<div class=problem>%s looks installed but is not - a download that '
+        banner = ('<div class=problem><b class=kind>Broken.</b> %s looks installed but is not - a download that '
                   'failed part way. It loads nothing and reports no error. Re-download '
                   'it rather than changing the order; order only decides which of two '
                   '<em>loaded</em> mods wins.</div>' % _e(", ".join(sorted(broken))))
@@ -3587,7 +3609,7 @@ def _add_a_mod(store, found=None, problem=""):
     """
     body = ""
     if problem:
-        body += '<div class=problem>%s</div>' % problem
+        body += '<div class=warn><b class=kind>Not done.</b> %s</div>' % problem
     if found:
         body += _mod_card(found, str(store.get("mod_ids") or ""))
     keyed = bool(str(store.get("curseforge_api_key") or "").strip())
@@ -3597,7 +3619,7 @@ def _add_a_mod(store, found=None, problem=""):
     # it is stored, and two doors to it.
     if keyed:
         key_box = ('<div class=f><label>CurseForge API key</label>'
-                   '<div class=note>A key is set, so search and browse are available. '
+                   '<div class=note><b class=kind>Note.</b> A key is set, so search and browse are available. '
                    '<button class=ghost type=submit name=clearkey value=1>Remove it'
                    '</button></div></div>')
     else:
@@ -3636,7 +3658,7 @@ def _add_a_mod(store, found=None, problem=""):
 # bytes actually read, and when there is no total to divide by it says so instead.
 BACKUP_PROGRESS = """
 <div id=bkwrap hidden>
-  <div class=note><strong id=bkphase>Backing up</strong> <span id=bkdetail></span></div>
+  <div class=note><b class=kind>Working:</b> <strong id=bkphase>Backing up</strong> <span id=bkdetail></span></div>
   <div style="background:var(--border);border-radius:var(--radius-sm);height:10px;overflow:hidden;margin:8px 0">
     <div id=bkbar style="height:100%;width:0;background:var(--ok-border);transition:width .4s"></div>
   </div>
@@ -3694,9 +3716,9 @@ def render_restore(store, archives, chosen=None, info=None, notes=(),
     from .backup import human_size
     banner = ""
     if problem:
-        banner = '<div class=problem>%s</div>' % _e(problem)
+        banner = '<div class=problem><b class=kind>Broken.</b> %s</div>' % _e(problem)
     elif message:
-        banner = '<div class=note>%s</div>' % _e(message)
+        banner = '<div class=finished><b class=kind>Done.</b> %s</div>' % _e(message)
 
     # A refusal is amber, a failure is red, a success is a note. The channel already
     # tells these apart - restore.refused at warning, restore.failed at error - and
@@ -3705,7 +3727,7 @@ def render_restore(store, archives, chosen=None, info=None, notes=(),
     # nothing happened and the other means something is half done, and the operator is
     # standing in front of this screen rather than in front of Discord.
     if refusal and not problem:
-        banner = '<div class=warn>%s</div>' % _e(refusal)
+        banner = '<div class=warn><b class=kind>Not restored.</b> %s</div>' % _e(refusal)
 
     job = job or {}
     running = job.get("state") == "running"
@@ -3717,9 +3739,9 @@ def render_restore(store, archives, chosen=None, info=None, notes=(),
             refusal = job.get("message", "")
         else:
             problem = job.get("message", "")
-        banner = ('<div class="%s">%s</div>'
-                  % ("note" if job.get("ok") else ("warn" if refused else "problem"),
-                     _e(job.get("message", ""))))
+        banner = (say("done", _e(job.get("message", ""))) if job.get("ok") else
+                  warn_block(job.get("message", ""), "Not restored") if refused else
+                  say("broken", _e(job.get("message", ""))))
 
     if not archives:
         return (banner + '<fieldset><legend>Restore</legend><div class=help>No backups '
@@ -3749,11 +3771,11 @@ def render_restore(store, archives, chosen=None, info=None, notes=(),
                        'is checked for the map you pick, before anything is '
                        'stopped.</div>')
         if notes:
-            detail += ('<div class=problem><strong>Differences from this cluster</strong>'
+            detail += ('<div class=warn><b class=kind>Careful.</b> <strong>Differences from this cluster</strong>'
                        '<ul>%s</ul></div>'
                        % "".join("<li>%s</li>" % _e(n) for n in notes))
         else:
-            detail += ('<div class=note>Nothing in this archive disagrees with the '
+            detail += ('<div class=note><b class=kind>Note.</b> Nothing in this archive disagrees with the '
                        'cluster you are running.</div>')
 
     keys = [k.strip() for k in str(store.get("maps") or "").split(",") if k.strip()]
@@ -3785,7 +3807,7 @@ def render_restore(store, archives, chosen=None, info=None, notes=(),
     taken = (info or {}).get("created") or "unknown date"
     naming = ""
     if nothing_here:
-        naming = ('<div class=warn>%s holds no world for any map this cluster runs. '
+        naming = ('<div class=warn><b class=kind>Nothing to restore.</b> %s holds no world for any map this cluster runs. '
                   'It has %s; you run %s. There is nothing here to restore - pick a '
                   'different archive.</div>'
                   % (_e(chosen or "That archive"),
@@ -3793,7 +3815,7 @@ def render_restore(store, archives, chosen=None, info=None, notes=(),
                      _e(", ".join(cat[k]["name"] for k in keys
                                   if k in cat) or "no maps")))
     elif chosen:
-        naming = ('<div class=warn><b>This replaces the chosen map’s entire world '
+        naming = ('<div class=warn><b class=kind>Careful.</b> <b>This replaces the chosen map’s entire world '
                   'with the one in %s</b> (taken %s). Everything built on that map '
                   'since then is gone from the world - and there is no undo button '
                   'here, so the map’s name is typed rather than clicked.</div>'
@@ -3882,7 +3904,7 @@ def render_savepoints(by_map, job=None, limit=6, wipe_times=""):
     busy = (job or {}).get("state") == "running"
     return ('<form method=post action="/admin/restore/point" id=pointform>'
             '<fieldset><legend>Quick restore points</legend>'
-            '<div class=note>ARK saves every world every 15 minutes and keeps about '
+            '<div class=note><b class=kind>Note.</b> ARK saves every world every 15 minutes and keeps about '
             '<b>45 hours</b> of dated copies beside the live one. Rolling one map back '
             'to any of them takes a couple of minutes and stops only that map.</div>'
             '%s<table>%s</table>'
@@ -3896,7 +3918,7 @@ def render_savepoints(by_map, job=None, limit=6, wipe_times=""):
             '<label class=inline><input type=checkbox name=force value=1> restore even '
             'with players on that map</label>'
             '</fieldset></form>%s'
-            % ('<div class=note>Working: %s</div>' % _e((job or {}).get("step") or "")
+            % ('<div class=note><b class=kind>Working:</b> %s</div>' % _e((job or {}).get("step") or "")
                if busy else "", "".join(rows), POINT_CONFIRM_JS))
 
 
@@ -4003,6 +4025,9 @@ RESTORE_PICK_JS = """
       n.textContent='That is not the archive that was looked inside. Press "Look '
                   + 'inside" first - nothing is restored from an archive that has '
                   + 'not been opened and checked.';
+      const k=document.createElement('b');
+      k.className='kind'; k.textContent='Not ready.';
+      n.insertBefore(k,n.firstChild); k.after(' ');
       (form||pick.parentNode).insertBefore(n,(form||pick).firstChild);
     } else if(!moved && n){ n.remove() }
   }
@@ -4016,7 +4041,7 @@ RESTORE_PICK_JS = """
 
 RESTORE_JS = """
 <div id=rswrap hidden>
-  <div class=note><strong>Restoring</strong> <span id=rsstep></span>
+  <div class=note><b class=kind>Working:</b> <strong>Restoring</strong> <span id=rsstep></span>
   <span id=rselapsed></span></div>
 </div>
 <script>
@@ -4048,9 +4073,9 @@ def render_backups(store, rows, message="", problem=""):
     """
     banner = ""
     if problem:
-        banner = '<div class=problem>%s</div>' % _e(problem)
+        banner = '<div class=problem><b class=kind>Broken.</b> %s</div>' % _e(problem)
     elif message:
-        banner = '<div class=note>%s</div>' % _e(message)
+        banner = '<div class=finished><b class=kind>Done.</b> %s</div>' % _e(message)
 
     times = str(store.get("backup_times") or "").strip()
     keep = store.get("backup_keep")
@@ -4080,8 +4105,8 @@ def render_backups(store, rows, message="", problem=""):
             'on purpose: it re-downloads for free and carrying it is what stops a '
             'backup being portable. Every archive is opened and checked after writing; '
             'one that cannot be read is discarded rather than kept.</div></div>'
-            '<div class=note>%s</div>'
-            '<div class=problem>These archives contain your admin/RCON password and '
+            '<div class=note><b class=kind>Note.</b> %s</div>'
+            '<div class=warn><b class=kind>Careful.</b> These archives contain your admin/RCON password and '
             'Discord token, because a restore without them is not a restore. They are '
             'written owner-only (0600). Encrypt them before copying anywhere else.</div>'
             '</fieldset>'
@@ -4099,16 +4124,16 @@ def render_cloud(store, state, remote=None, message="", problem="", warning=""):
     from . import cloud as cloudlib
     banner = ""
     if problem:
-        banner = '<div class=problem>%s</div>' % _e(problem)
+        banner = '<div class=problem><b class=kind>Broken.</b> %s</div>' % _e(problem)
     elif warning:
-        banner = '<div class=warn>%s</div>' % _e(warning)
+        banner = '<div class=warn><b class=kind>Not set up.</b> %s</div>' % _e(warning)
     elif message:
-        banner = '<div class=note>%s</div>' % _e(message)
+        banner = '<div class=finished><b class=kind>Done.</b> %s</div>' % _e(message)
 
     if not state.get("rclone_ok"):
-        return banner + ('<div class=problem>%s</div>' % _e(state.get("rclone_detail", "")))
+        return banner + ('<div class=problem><b class=kind>Broken.</b> %s</div>' % _e(state.get("rclone_detail", "")))
     if not state.get("encryption_ok"):
-        return banner + ('<div class=problem>This build cannot encrypt, so connecting a '
+        return banner + ('<div class=warn><b class=kind>Not available.</b> This build cannot encrypt, so connecting a '
                          'cloud is disabled.</div>')
 
     if state.get("connected"):
@@ -4134,7 +4159,7 @@ def render_cloud(store, state, remote=None, message="", problem="", warning=""):
                 # has to be typed. The passphrase itself is never shown here: pointing
                 # at it is the help this can safely give.
                 '<form method=post action="/admin/cloud/disconnect">'
-                '<div class=problem><b>Disconnecting deletes the encryption '
+                '<div class=warn><b class=kind>Cannot be undone.</b> <b>Disconnecting deletes the encryption '
                 'passphrase.</b> Every archive already off-site stays on the provider '
                 'and becomes permanently unreadable - by you, and by Obelisk. This '
                 'cannot be undone, and no copy is kept.'

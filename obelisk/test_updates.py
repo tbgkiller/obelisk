@@ -1614,12 +1614,12 @@ for _label, _st, _ark, _installed, _known in (
     check("and the page carries that reason - %s" % _label, _ans[1] in _page, _seen)
     if _known:
         check("a settled answer is drawn in the grey of one - %s" % _label,
-              "<div class=note><b>Apply is off</b>" in _page, _seen)
-        check("and never in the amber of an unknown - %s" % _label,
-              "class=warn" not in _seen, _seen)
+              "<div class=note><b class=kind>Note.</b> <b>Apply is off</b>" in _page, _seen)
+        check("and never as an unknown - %s" % _label,
+              "class=unsure" not in _seen and "class=warn" not in _seen, _seen)
     else:
-        check("an unknown is drawn in amber, not the grey of a finished thing",
-              "<div class=warn><b>Could not check</b>" in _page, _seen)
+        check("an unknown is drawn as one, not in the grey of a finished thing",
+              "<div class=unsure><b class=kind>Unknown.</b> <b>Could not check</b>" in _page, _seen)
         check("and it never claims there is nothing to apply",
               "Apply is off" not in _page and "Nothing to apply" not in _page, _seen)
         check("it says the button is held rather than that the cluster is current",
@@ -1665,8 +1665,8 @@ _page = _ui.render_ark_update(_stale_store("25200000"),
                               {"build": {"running": "25117056"}},
                               ready={"ok": True, "build": "25200000", "loaded": {}},
                               owns=True, applicable=(False, updates.UNREADABLE))
-check("so the amber follows the constant even though nothing matched on its words",
-      "class=warn" in _btn(_page), _btn(_page))
+check("so the unknown follows the constant even though nothing matched on its words",
+      "class=unsure" in _btn(_page), _btn(_page))
 
 # The strongest form of "the same function": swap the function out and the page has
 # to follow. A parallel implementation left behind in ui.py would be untouched by

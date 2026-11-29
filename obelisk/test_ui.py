@@ -1772,10 +1772,10 @@ check("and so is a map that did not answer - silence is not empty",
 # to hold off, and a map that did not answer is an unknown. docs/DESIGN.md gives each
 # its own colour, and a refusal that looks like a failure sends somebody to the logs.
 check("players online is a refusal, not a fault",
-      "<div class=warn>3 player(s) are online" in _pp2 and "class=problem" not in _pp2,
+      "<div class=warn><b class=kind>Careful.</b> 3 player(s) are online" in _pp2 and "class=problem" not in _pp2,
       _pp2[-500:])
 check("a map that did not answer is an unknown, not a fault",
-      "<div class=unsure>1 map(s) did not answer" in _pp3 and "class=problem" not in _pp3,
+      "<div class=unsure><b class=kind>Unknown.</b> 1 map(s) did not answer" in _pp3 and "class=problem" not in _pp3,
       _pp3[-500:])
 check("and the unknown has a look of its own", "\n.unsure{" in ui.CSS, "no .unsure rule")
 
@@ -1790,6 +1790,35 @@ check("no literal colour outside the token block", not _stray, _stray)
 check("the main action colour is used by the button and nothing else",
       ui.CSS[_tokens_end:].count("var(--action)") == 1,
       ui.CSS[_tokens_end:].count("var(--action)"))
+
+# ---- every message opens with the word for its kind
+#
+# A box that is only amber or only red says which kind it is to somebody who can tell
+# the colours apart and to nobody else. Each message says it in a word as well, and
+# this reads the source for one that does not - a new message is written as a literal
+# far more often than through say(), so that is where it has to be caught.
+import os as _os
+_here = _os.path.dirname(_os.path.abspath(__file__))
+_bare = []
+for _name in ("ui.py", "app.py"):
+    with open(_os.path.join(_here, _name), encoding="utf-8") as _fh:
+        _src = _fh.read()
+    for _m in _re.finditer(r'<div class=\\?"?(note|warn|problem|unsure|finished|staged)\\?"?'
+                           r'( id=\w+)?>', _src):
+        if not _src[_m.end():].startswith("<b class=kind>"):
+            _bare.append("%s:%d" % (_name, _src.count("\n", 0, _m.start()) + 1))
+check("no message is written without its kind word", not _bare, _bare)
+check("say() puts the word first",
+      ui.say("refused", "nothing was changed", "Not applied")
+      == "<div class=warn><b class=kind>Not applied.</b> nothing was changed</div>",
+      ui.say("refused", "nothing was changed", "Not applied"))
+check("and the five kinds each have a box of their own",
+      sorted(c for c, _w in ui.KINDS.values()) == ["finished", "note", "problem", "unsure", "warn"]
+      and all(("\n.%s{" % c) in ui.CSS for c, _w in ui.KINDS.values()),
+      sorted(ui.KINDS.values()))
+check("a refusal passed as a plain sentence is escaped, and still gets its word",
+      ui.warn_block("<b>x</b>") == "<div class=warn><b class=kind>Not done.</b> &lt;b&gt;x&lt;/b&gt;</div>",
+      ui.warn_block("<b>x</b>"))
 check("keyboard focus has a ring", ":focus-visible{outline:2px solid var(--focus)" in ui.CSS,
       "no focus rule")
 check("a moving bar holds still for anyone who asked for less motion",
@@ -2140,8 +2169,8 @@ check("and that this is an unanswered question, not an answer",
       "no map answered" in _blackout, _blackout[:400])
 check("warning the operator before they restart something that was fine",
       "before restarting anything" in _blackout, _blackout[:400])
-check("in amber, because something is wrong rather than quiet",
-      "<div class=warn>" in _blackout, _blackout[:200])
+check("as an unknown, because something is wrong rather than quiet",
+      "<div class=unsure><b class=kind>Unknown.</b>" in _blackout, _blackout[:200])
 check("the rows are all dashes underneath it",
       _blackout.count("&mdash;</td>") == 3, _blackout.count("&mdash;</td>"))
 
@@ -2154,7 +2183,7 @@ check("a measured empty cluster still reports zero",
 check("across the maps it measured", "across 3 maps" in _reallyempty,
       _reallyempty[:400])
 check("and stays a quiet note, not a warning",
-      '<div class="note">' in _reallyempty, _reallyempty[:200])
+      '<div class=note><b class=kind>Note.</b>' in _reallyempty, _reallyempty[:200])
 
 # ---- the dash explains itself
 check("the dash carries a tooltip", 'title="' in _live, _live[:800])
@@ -2184,7 +2213,8 @@ check("and the short end is unchanged",
 _stale = ui.render_status(_ST, players=dict(_PL, age=7200))
 check("a count much older than its poll says so rather than sitting there",
       "out of date" in _stale, _stale[:400])
-check("and is shown as a warning", '<div class="warn">' in _stale, _stale[:200])
+check("and is shown as an unknown, in as many words",
+      '<div class=unsure><b class=kind>Out of date.</b>' in _stale, _stale[:200])
 check("a fresh count is not nagged about",
       "out of date" not in _live, _live[:400])
 
@@ -3545,7 +3575,7 @@ _ccheck("a world the integrity check found damaged says so beside the world line
       < _dmgw.index("</fieldset>", _dmgw.index("<fieldset id=console>")),
       _window(_dmgw, "World file", 700))
 _ccheck("in red, because the map is down over it",
-      "<div class=problem>" + _ui.WORLD_DAMAGED in _dmgw,
+      "<div class=problem><b class=kind>Broken.</b> " + _ui.WORLD_DAMAGED in _dmgw,
       _window(_dmgw, "World file", 700))
 _ccheck("and a world that is not held damaged says nothing of the kind",
       _ui.WORLD_DAMAGED not in _with_world)
@@ -3600,7 +3630,7 @@ _ccheck("a refusal draws inside the console box",
       "Type a command first" in _from(_refused, "<fieldset id=console>"),
       _window(_refused, "id=console", 600))
 _ccheck("in the amber that means nothing happened and nothing broke",
-      "<div class=warn>Type a command first" in _refused,
+      "<div class=warn><b class=kind>Not sent.</b> Type a command first" in _refused,
       _window(_refused, "Type a command", 200))
 _ccheck("above the form it is asking to be corrected",
       _in_order(_from(_refused, "<fieldset id=console>"),

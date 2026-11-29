@@ -143,7 +143,7 @@ def build_app(store, docker=None):
     def chrome(body, title, nav_on=""):
         ok, msg = docker
         if not ok:
-            body = ('<div class=problem><strong>Docker not connected.</strong> %s '
+            body = ('<div class=problem><b class=kind>Broken.</b> <strong>Docker not connected.</strong> %s '
                     'Obelisk is running and you can finish setup, but it cannot create '
                     'or manage map containers until this is fixed.</div>%s'
                     % (ui._e(msg), body))
@@ -451,7 +451,7 @@ def build_app(store, docker=None):
             _reguard()
             await _restage_if_needed(restage)
         except Invalid as e:
-            return chrome('<div class=problem>%s</div>%s'
+            return chrome('<div class=warn><b class=kind>Not saved.</b> %s</div>%s'
                           % (ui._e(str(e)), _settings_body()),
                           "Obelisk settings", "/admin")
         where = _safe_back(form.get("back"))
@@ -618,7 +618,7 @@ def build_app(store, docker=None):
             if said:
                 if said.get("where") in ("who", "bans", "cap", "maps"):
                     block = ui.warn_block(said["problem"]) if said["problem"] else (
-                        '<div class=note>%s</div>' % ui._e(said["message"]))
+                        '<div class=finished><b class=kind>Done.</b> %s</div>' % ui._e(said["message"]))
                     if said["where"] == "bans":
                         bans_notice = block
                     elif said["where"] == "cap":
@@ -655,14 +655,14 @@ def build_app(store, docker=None):
         st = clusterctl.status(store)
         banner = ""
         if problem:
-            banner = '<div class=problem>%s</div>' % ui._e(problem)
+            banner = '<div class=problem><b class=kind>Broken.</b> %s</div>' % ui._e(problem)
         elif refusal:
             # Already styled, and amber rather than red: a stop refused because people
             # are playing is the same kind of answer as a restore refused for the same
             # reason, and nothing has happened yet either way.
             banner = refusal
         elif message:
-            banner = '<div class=note>%s</div>' % ui._e(message)
+            banner = '<div class=finished><b class=kind>Done.</b> %s</div>' % ui._e(message)
         # A background loop failing the same way over and over, said at the top in red
         # rather than left in a log. 11 October was one of these for a whole day.
         banner = ui.render_loop_failures(loopguard.failing()) + banner
@@ -866,7 +866,7 @@ def build_app(store, docker=None):
                         "map.")
             else:
                 rest = "Launch it below."
-            note = '<div class=note>Cluster not running. %s</div>' % rest
+            note = '<div class=note><b class=kind>Note.</b> Cluster not running. %s</div>' % rest
         return (note + _dashboard()
                 + ui.render_status(_label_services(st), players=_players_now(),
                                    addresses=_addresses(),
@@ -2037,7 +2037,7 @@ def build_app(store, docker=None):
             if said.get("part") == "console":
                 refusal = refusal or said.get("refusal") or said.get("problem")
             elif said.get("message") or said.get("problem") or said.get("refusal"):
-                notice = ('<div class=note>%s</div>' % ui._e(said["message"])
+                notice = ('<div class=finished><b class=kind>Done.</b> %s</div>' % ui._e(said["message"])
                           if said.get("message") else
                           ui.warn_block(said.get("problem") or said.get("refusal")))
         try:

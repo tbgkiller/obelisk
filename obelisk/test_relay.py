@@ -364,7 +364,7 @@ check("in amber, because nothing was touched", "class=warn" in _html, _html[:400
 check("and the buttons are still there to try again", "name=apply" in _html)
 _failed = dict(_job, refused=False, message="the cluster did not start")
 check("a failure part way is red, not amber",
-      "class=problem><b>Apply failed" in ui.render_pending(
+      "class=problem><b class=kind>Broken.</b> <b>Apply failed" in ui.render_pending(
           [{"label": "x", "map": "", "key": "x", "from": "1", "to": "2"}], job=_failed))
 
 _row = {"state": "running", "health": "starting", "says": "Generating the world",
