@@ -362,12 +362,31 @@ Each of these only displays something the app already knew.
 
 | Where | What |
 | --- | --- |
+| Header | A summary beside the title: "no problems", "2 problems" (a link to the Cluster page), or "map status not known". A problem is a map that is looping or failing, Docker not answering, or a background job the loop guard is reporting. See "The remembered status" below. |
 | Header | A count of waiting changes on the Cluster tab. It is the pending panel's own list, counted, so the tab and the panel cannot disagree. |
 | Footer | The build, whether any background job is failing, and when the last backup was. Not shown before sign-in. |
 | Settings | Under a field whose change is waiting: "Running now: `30`. This change is waiting to be applied." |
 | Settings | Under a field that differs from the game default: "The game default is `1.0`." |
 | Settings | Beside Save: "2 changes not saved", counted in the page as fields are edited. |
 | Steps box | A copy button beside anything to type. It says "copied" only once the copy has worked. |
+
+### The remembered status
+
+Asking Docker about every map is too slow to do on every page. The restart-loop watch
+already does it every two minutes, so it now keeps what it read, with the time, in
+`app.CLUSTER_STATUS`. The Cluster page refreshes it too, since it asks for itself. No
+new loop was added.
+
+The summary is honest about being a memory:
+
+- With no reading yet, or one older than five minutes (two passes of the watch and a
+  little over), the maps are "not known". They are never assumed fine.
+- A pass that fails keeps nothing, so the last reading ages out.
+- For the first two minutes after Obelisk starts, pages other than Cluster say "map
+  status not known", because the watch has not made its first pass.
+- Background job failures are read live and counted even when the maps are not known.
+
+Nothing acts on the remembered status. It is for display.
 
 ### Already there under another name
 
@@ -384,8 +403,8 @@ Looking at the code showed these existed before the comparison was run.
 
 | Proposed | Needs |
 | --- | --- |
-| A summary in the header: problem count and next restart | The problem count means asking Docker about every map, which is too slow to do on every page. It needs a background poll with a cached answer, and that is a new loop under engineering rules 2 and 3. |
-| "How long" beside each map's state, and a memory bar | The same cached status, plus memory figures the app does not collect. |
+| The next restart in the header summary | "Next restart" has to be derived from the update window and the empty-cluster watch, like "applies itself at" below. |
+| "How long" beside each map's state, and a memory bar | The remembered status could feed "how long". Memory needs figures the app does not collect. |
 | A fix button in the row: "Start", "Check again" | New actions on the live cluster. Each needs its own handler, lock and refusal path under rule 4. |
 | A link at the end of a message ("Open Ragnarok") | Each message has to know which page fixes it. That is per-message work, like the kind words were. |
 | The time and a repeat count on a message | Messages are drawn fresh on each page load and nothing remembers when one first appeared. It needs stored state. |

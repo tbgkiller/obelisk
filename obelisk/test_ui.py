@@ -1883,6 +1883,52 @@ check("the line reaches the page",
 check("a build id is escaped on its way in",
       "<" not in ui.foot_line("<b>x", 0, None).split(" ")[0], ui.foot_line("<b>x", 0, None))
 
+# ---- the header's summary: is anything wrong, as far as anybody knows
+#
+# One line beside the title on every page. It reads a remembered status, so the thing
+# under test is mostly what it says when that memory is missing or old.
+_ok_st = {"docker_ok": True, "services": [{"name": "a"}], "trouble": []}
+_bad_st = {"docker_ok": True, "services": [{"name": "a"}, {"name": "b"}],
+           "trouble": [{"name": "a"}, {"name": "b"}]}
+_sum_ok = ui.summary_line(_ok_st, at=1000, now=1040)
+check("a fresh reading with nothing wrong says so, quietly",
+      '<span class=sum title="maps checked 40s ago">no problems</span>' in _sum_ok
+      and "bad" not in _sum_ok and "unk" not in _sum_ok, _sum_ok)
+_sum_bad = ui.summary_line(_bad_st, at=1000, now=1040)
+check("maps in trouble are counted, in the red of a fault, as the way to them",
+      '<a class="sum bad" href="/admin/cluster">2 problems</a>' in _sum_bad, _sum_bad)
+check("one problem is not called problems",
+      ">1 problem</a>" in ui.summary_line(dict(_ok_st, trouble=[{}]), at=1000, now=1001),
+      ui.summary_line(dict(_ok_st, trouble=[{}]), at=1000, now=1001))
+check("Docker not answering is a problem",
+      ">1 problem</a>" in ui.summary_line(dict(_ok_st, docker_ok=False), at=1000, now=1001),
+      ui.summary_line(dict(_ok_st, docker_ok=False), at=1000, now=1001))
+check("so is a background job the loop guard is reporting",
+      ">3 problems</a>" in ui.summary_line(_bad_st, at=1000, failing=1, now=1001),
+      ui.summary_line(_bad_st, at=1000, failing=1, now=1001))
+_sum_none = ui.summary_line(None, None, now=1000)
+check("with no reading yet the maps are not known - which is not the same as fine",
+      '<span class="sum unk">map status not known</span>' in _sum_none
+      and "no problems" not in _sum_none, _sum_none)
+_sum_old = ui.summary_line(_ok_st, at=1000, now=1000 + 301)
+check("an old reading is not repeated as if it were current",
+      "map status not known" in _sum_old and "no problems" not in _sum_old, _sum_old)
+check("and an old reading's troubles are not counted either",
+      "problem" not in ui.summary_line(_bad_st, at=1000, now=1000 + 301).replace(
+          "no problems", ""), ui.summary_line(_bad_st, at=1000, now=1000 + 301))
+_sum_mix = ui.summary_line(None, None, failing=2, now=1000)
+check("a failing job is still counted when the maps are not known - it is read live",
+      ">2 problems</a>" in _sum_mix and "map status not known" in _sum_mix, _sum_mix)
+check("each state has a mark as well as a colour",
+      ".sum.bad::before{" in ui.CSS and ".sum.unk::before{" in ui.CSS, "no marks")
+_with = ui.page("Cluster", "", "/admin/cluster", summary=_sum_bad)
+check("the summary shares the title's line in the header",
+      '<header class=top><div class=hrow><h1>Cluster</h1>%s</div><nav>' % _sum_bad in _with,
+      _from(_with, "<header class=top>")[:300])
+check("and without one the header is the title alone",
+      "<header class=top><h1>Cluster</h1><nav>" in ui.page("Cluster", "", "/admin/cluster"),
+      _from(ui.page("Cluster", "", "/admin/cluster"), "<header class=top>")[:200])
+
 # ---- a settings row says what is running and what the default is
 #
 # A field showing a queued value said only "pending"; the value the servers were
