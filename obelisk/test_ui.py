@@ -1766,6 +1766,35 @@ _pp3 = ui.render_pending(_pend.rows(_pst), players=(0, {}, [("genesis", "timeout
 check("and so is a map that did not answer - silence is not empty",
       "did not answer" in _pp3, _pp3[-500:])
 
+# ---- neither of those is a fault, and neither is drawn as one
+#
+# Both were red. Red is "broken", and nothing here is: players being online is a reason
+# to hold off, and a map that did not answer is an unknown. docs/DESIGN.md gives each
+# its own colour, and a refusal that looks like a failure sends somebody to the logs.
+check("players online is a refusal, not a fault",
+      "<div class=warn>3 player(s) are online" in _pp2 and "class=problem" not in _pp2,
+      _pp2[-500:])
+check("a map that did not answer is an unknown, not a fault",
+      "<div class=unsure>1 map(s) did not answer" in _pp3 and "class=problem" not in _pp3,
+      _pp3[-500:])
+check("and the unknown has a look of its own", "\n.unsure{" in ui.CSS, "no .unsure rule")
+
+# ---- the stylesheet draws from the tokens and nowhere else
+#
+# It held 54 distinct colours, several of them for the same job. The tokens are declared
+# once at the top; a literal colour anywhere after that is the drift starting again.
+import re as _re
+_tokens_end = ui.CSS.index("--mono:")
+_stray = sorted(set(_re.findall(r"#[0-9a-fA-F]{3,8}\b", ui.CSS[_tokens_end:])))
+check("no literal colour outside the token block", not _stray, _stray)
+check("the main action colour is used by the button and nothing else",
+      ui.CSS[_tokens_end:].count("var(--action)") == 1,
+      ui.CSS[_tokens_end:].count("var(--action)"))
+check("keyboard focus has a ring", ":focus-visible{outline:2px solid var(--focus)" in ui.CSS,
+      "no focus rule")
+check("a moving bar holds still for anyone who asked for less motion",
+      "prefers-reduced-motion" in ui.CSS, "no reduced-motion rule")
+
 _pp4 = ui.render_pending([], primed={"build": "25200000", "running": "25117056"})
 check("a staged update rides in the same batch", "ARK build" in _pp4 and
       "25200000" in _pp4, _pp4)
@@ -2509,7 +2538,7 @@ check("the question is the row's own, not a banner",
       "<div class=warn>" not in _confirm and "class=whoflag" in _confirm,
       _confirm[:200])
 check("and it is styled as a question rather than a fault",
-      ".whorow.asking{border-color:#7d642f" in ui.CSS,
+      ".whorow.asking{border-color:var(--refused-border)" in ui.CSS,
       "asking rows are not marked")
 check("the way through carries the same three fields back",
       all(('name=%s value=' % f) in _confirm for f in ("map", "name", "netid")),
@@ -2530,14 +2559,14 @@ check("talking to somebody and removing them are not the same button",
 check("neither is a plain ghost button any more",
       "class=ghost" not in _from(_kick_who, "<div class=whoroster>"),
       _from(_kick_who, "<div class=whoroster>")[:400])
-for _cls, _mark in (("whoact", "border:1px solid #303845"),
-                    ("whoact.bite", "border-color:#7d642f"),
-                    ("whoact.worst", "border-color:#7d2f2f")):
+for _cls, _mark in (("whoact", "border:1px solid var(--border-control)"),
+                    ("whoact.bite", "border-color:var(--refused-border)"),
+                    ("whoact.worst", "border-color:var(--broken-border)")):
     check(".%s is styled deliberately" % _cls, (".%s{" % _cls) in ui.CSS, _cls)
 check("kick is not the same colour as send",
-      ".whoact.bite{border-color:#7d642f" in ui.CSS, "bite is not amber")
+      ".whoact.bite{border-color:var(--refused-border)" in ui.CSS, "bite is not amber")
 check("and the heaviest weight is defined and waiting for Ban",
-      ".whoact.worst{border-color:#7d2f2f" in ui.CSS, "no weight left for ban")
+      ".whoact.worst{border-color:var(--broken-border)" in ui.CSS, "no weight left for ban")
 check("which is the three-colour rule the rest of the page keeps",
       _in_order(ui.CSS, ".whoact{", ".whoact.bite{", ".whoact.worst{"), "out of order")
 

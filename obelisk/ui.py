@@ -21,193 +21,264 @@ from . import cap as capctl
 from . import console as consolelib
 
 CSS = """
-:root{color-scheme:dark}
+/* The design language is docs/DESIGN.md. Every colour, corner and face below is one of
+   these tokens; a literal colour anywhere else in this sheet is a bug. */
+:root{color-scheme:dark;
+  --bg:#111c28;--surface:#192635;--surface-raised:#213142;--surface-sunk:#0b131c;
+  --border:#2c3d50;--border-control:#7388a0;
+  --ink:#e8edf2;--ink-soft:#c3cdd7;--ink-muted:#a3b1c0;--ink-faint:#97a5b4;
+  --action:#39c4ec;--action-hover:#7ad9f5;--on-action:#04202b;--focus:#7ad9f5;
+  --ok:#7fd18f;--ok-bg:#14301d;--ok-border:#2f7d45;
+  --refused:#ffc46b;--refused-bg:#2e2614;--refused-border:#7d642f;
+  --broken:#ff9d94;--broken-bg:#33181a;--broken-border:#b85353;
+  --unknown:#c9a0ff;--unknown-bg:#272040;--unknown-border:#7a67bd;
+  --radius-sm:3px;--radius-md:4px;
+  --sans:ui-sans-serif,system-ui,-apple-system,Segoe UI,Roboto,sans-serif;
+  --mono:ui-monospace,SFMono-Regular,Menlo,monospace}
 *{box-sizing:border-box}
-body{background:#12151a;color:#e6e9ef;font:14px/1.55 ui-sans-serif,system-ui,-apple-system,Segoe UI,Roboto,sans-serif;margin:0;padding:24px}
+body{background:var(--bg);color:var(--ink);font:15px/1.55 var(--sans);margin:0;padding:20px}
+/* One ring for keyboard focus, on every control. There was none: focus was whatever
+   the browser drew, which on these colours was close to nothing. */
+:focus-visible{outline:2px solid var(--focus);outline-offset:2px}
+code{font-family:var(--mono);font-size:.9em;background:var(--surface-sunk);padding:1px 5px;border-radius:var(--radius-sm)}
+pre code{background:none;padding:0}
 /* The tabs, the search and Save stay put. On a page that is 75 KB of settings, having
    to scroll back to the top to search or save is most of the work of using it. The
    header's real height goes into --topH so the toolbar can sit directly under it
    without anybody hardcoding a number that a longer title would break. */
-header.top{position:sticky;top:-24px;z-index:30;background:#12151a;
-  margin:-24px -24px 0;padding:24px 24px 0}
-header.top nav{margin-bottom:0;padding-bottom:10px}
+/* A band, not a floating title. The header sits inside .wrap, so its ground and the
+   line under it are painted with two spread shadows that reach the window's edges and
+   are clipped to the band's own height - no extra element, and nothing that can make
+   the page scroll sideways. */
+header.top{position:sticky;top:-20px;z-index:30;background:var(--surface);
+  margin:-20px -20px 10px;padding:20px 20px 0;
+  box-shadow:0 0 0 100vmax var(--surface),0 1px 0 100vmax var(--border);
+  clip-path:inset(0 -100vmax -1px -100vmax)}
+header.top nav{margin-bottom:0}
 .wrap{max-width:940px;margin:0 auto}
-h1{font-size:19px;margin:0 0 2px;letter-spacing:.3px}
-.sub{color:#8b94a3;font-size:12px;margin-bottom:20px}
-nav{display:flex;gap:16px;margin-bottom:22px;border-bottom:1px solid #262d38;padding-bottom:10px}
-nav a{color:#8b94a3;text-decoration:none;font-size:13px}
-nav a.on{color:#e6e9ef;font-weight:600}
-fieldset{background:#1a1f27;border:1px solid #262d38;border-radius:10px;padding:6px 16px 14px;margin:0 0 16px}
-legend{color:#8b94a3;font-size:11px;text-transform:uppercase;letter-spacing:.6px;padding:0 6px}
-.f{padding:12px 0;border-bottom:1px solid #20262f}
-.f:last-child{border-bottom:none}
+h1{font-size:26px;line-height:1.2;font-weight:700;margin:0 0 8px}
+.sub{color:var(--ink-muted);font-size:12px;margin-bottom:20px}
+nav{display:flex;gap:18px;flex-wrap:wrap;margin-bottom:22px}
+nav a{color:var(--ink-muted);text-decoration:none;font-size:13px;padding-bottom:9px;border-bottom:2px solid transparent}
+nav a.on{color:var(--ink);font-weight:600;border-bottom-color:var(--ink)}
+/* A section is a box with its title on a strip. The legend is floated so it stops
+   sitting on the border the way a legend does, and takes the full width instead. */
+fieldset{background:var(--surface);border:1px solid var(--border);border-radius:var(--radius-md);padding:0 16px 14px;margin:0 0 10px;min-width:0;overflow-x:auto}
+legend{float:left;width:calc(100% + 32px);margin:0 -16px 10px;padding:7px 16px;background:var(--surface-raised);
+  border-bottom:1px solid var(--border);border-radius:var(--radius-sm) var(--radius-sm) 0 0;
+  color:var(--ink);font:650 16px/1.3 var(--mono)}
+legend+*{clear:both}
+fieldset::after{content:"";display:block;clear:both}
 label{display:block;font-weight:600;margin-bottom:3px}
-.help{color:#8b94a3;font-size:12px;margin-top:5px;max-width:62ch}
-input[type=text],input[type=password],input[type=number],textarea,select{
-  background:#12151a;color:#e6e9ef;border:1px solid #303845;border-radius:7px;
+/* Settings rows: the label in its own right-aligned column, the control and its help
+   beside it, and stripes instead of rules. Only a row that opens with a label gets the
+   two columns - a row that opens with anything else has nothing to put in the first.
+   The stripes count visible rows, because the search hides rows with [hidden] and a
+   stripe pattern that counted those would break up as you type. */
+.f{padding:8px 0}
+fieldset .f{margin:0 -16px;padding:8px 16px}
+fieldset .f:nth-child(even of .f:not([hidden])){background:var(--surface-raised)}
+@supports not selector(:nth-child(1 of a)){fieldset .f{border-bottom:1px solid var(--border)}}
+.f[data-changed="1"]{box-shadow:inset 3px 0 0 var(--ink)}
+@media (min-width:641px){
+  .f:has(>label:first-child){display:grid;grid-template-columns:160px minmax(0,1fr);column-gap:20px}
+  .f:has(>label:first-child)>label:first-child{grid-column:1;grid-row:1 / span 12;text-align:right;padding-top:7px;margin:0}
+  .f:has(>label:first-child)>:not(label:first-child){grid-column:2}
+  .f:has(>label:first-child)>label:first-child .tag{display:block;width:max-content;margin:3px 0 0 auto}
+}
+.help{color:var(--ink-muted);font-size:12px;margin-top:5px;max-width:62ch}
+input[type=text],input[type=password],input[type=number],input[type=search],textarea,select{
+  background:var(--bg);color:var(--ink);border:1px solid var(--border-control);border-radius:var(--radius-md);
   padding:7px 10px;font:inherit;width:100%;max-width:460px}
-textarea{min-height:82px;font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:12.5px;max-width:100%}
-input[readonly]{background:#171b22;color:#8b94a3;border-style:dashed}
-.tag{display:inline-block;font-size:10px;text-transform:uppercase;letter-spacing:.6px;
-  background:#262d38;color:#8b94a3;border-radius:4px;padding:2px 6px;margin-left:8px;vertical-align:2px}
-button{background:#2f6feb;color:#fff;border:0;border-radius:7px;padding:9px 16px;font:inherit;font-weight:600;cursor:pointer}
-button.ghost{background:#262d38;color:#e6e9ef}
+input[type=number]{max-width:110px}
+::placeholder{color:var(--ink-muted);opacity:1}
+textarea{min-height:82px;font-family:var(--mono);font-size:13px;max-width:100%}
+input[readonly]{background:var(--surface);color:var(--ink-muted);border-style:dashed}
+.tag{display:inline-block;font:600 10px/1.4 var(--mono);text-transform:uppercase;letter-spacing:.7px;
+  background:var(--border);color:var(--ink-muted);border-radius:var(--radius-sm);padding:2px 6px;margin-left:8px;vertical-align:2px}
+button{background:var(--action);color:var(--on-action);border:0;border-radius:var(--radius-md);padding:9px 16px;font:inherit;font-weight:600;cursor:pointer}
+button:hover{background:var(--action-hover)}
+/* The cyan is the main action and nothing else, so the second button in a row is
+   underlined text: the filled one is then the only button-shaped thing beside it. */
+button.ghost,button.ghost:hover{background:none;color:var(--ink);padding:9px 6px;text-decoration:underline;text-underline-offset:3px}
 button:disabled{opacity:.45;cursor:not-allowed}
-table{width:100%;border-collapse:collapse;background:#1a1f27;border:1px solid #262d38;border-radius:10px;overflow:hidden}
-th{text-align:left;font-size:11px;text-transform:uppercase;letter-spacing:.6px;color:#8b94a3;padding:9px 13px;border-bottom:1px solid #262d38}
-td{padding:9px 13px;border-bottom:1px solid #20262f}
-tr:last-child td{border-bottom:none}
-.num{text-align:right;font-variant-numeric:tabular-nums}
+table{width:100%;border-collapse:separate;border-spacing:0;background:var(--surface);border:1px solid var(--border);border-radius:var(--radius-md);overflow:hidden}
+th{text-align:left;font:600 11px/1.4 var(--mono);text-transform:uppercase;letter-spacing:.7px;color:var(--ink);background:var(--surface-raised);padding:6px 12px;border-bottom:1px solid var(--border)}
+td{padding:4px 12px}
+tr:nth-child(odd)>td{background:var(--surface-raised)}
+.num{text-align:right;font-family:var(--mono);font-variant-numeric:tabular-nums}
+.num button{font-family:var(--sans)}
+/* A zero is a number nobody needs to read. Dimming it is what lets the one map with
+   people on it stand out of ten. */
+td.zero{color:var(--ink-faint)}
+/* What a map is doing, with a shape as well as a colour: a circle for serving, a
+   square for failing. The colour alone was the only thing telling them apart. */
+td.ok,td.bad{font-weight:600}
+td.ok{color:var(--ok)}
+td.bad{color:var(--broken)}
+td.ok::before,td.bad::before{content:"";display:inline-block;width:8px;height:8px;margin-right:7px;background:currentColor}
+td.ok::before{border-radius:50%}
+td.bad::before{border-radius:1px}
 .maps{display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:8px;margin:4px 0 8px}
-.maps label{display:flex;gap:9px;align-items:center;background:#12151a;border:1px solid #303845;
-  border-radius:8px;padding:9px 11px;font-weight:500;cursor:pointer;margin:0}
+.maps label{display:flex;gap:9px;align-items:center;background:var(--bg);border:1px solid var(--border-control);
+  border-radius:var(--radius-md);padding:9px 11px;font-weight:500;cursor:pointer;margin:0}
 .presets{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:6px}
-.note,.problem,.warn{border-radius:8px;padding:10px 13px;margin:10px 0;font-size:13px}
-.note{background:#1d2530;color:#a9b4c4;border:1px solid #2b3542}
+/* A message is a tinted box with its sentence in the ordinary text colour. The kind is
+   carried by the box and by a mark in front: a diamond for "this did not happen and
+   nothing broke", a square for "this is broken", a hollow circle for "this could not
+   be checked". Colour is never the only thing saying which. */
+.note,.problem,.warn,.unsure{border-radius:var(--radius-md);padding:10px 13px;margin:10px 0;font-size:13px;color:var(--ink)}
+.note{background:var(--surface-raised);border:1px solid var(--border)}
+.unsure{background:var(--unknown-bg);border:1px solid var(--unknown-border)}
+:is(.warn,.problem,.unsure,.staged):not(.ev)::before{content:"";display:inline-block;box-sizing:border-box;width:8px;height:8px;margin-right:9px}
+.warn:not(.ev)::before{background:var(--refused);border-radius:1px;transform:rotate(45deg)}
+.problem:not(.ev)::before{background:var(--broken);border-radius:1px}
+.unsure::before{border:2px solid var(--unknown);border-radius:50%}
+.staged::before{background:var(--ok);border-radius:50%}
 /* Three states, three colours - the same rule the version panel keeps. Amber is
    "this is not set up", which is neither the grey of a thing that worked nor the
    red of a thing that broke. Collapsing it into either one is how a cloud nobody
    ever connected reads as an outage, or as a completed upload. */
-.warn{background:#2a2519;color:#e8c37a;border:1px solid #4a3f22}
+.warn{background:var(--refused-bg);color:var(--ink);border:1px solid var(--refused-border)}
 /* Who's online. Its own names, not .chip - the mods panel defines .chip later in
    this same sheet at equal specificity, so the rules here were being overridden
    and player names were quietly inheriting a mod's look. It also owns .chip.ok,
    .bad, .new and .unk, which is the exact vocabulary per-player state will want
    once there are buttons on these rows. */
 .whoroster{margin:2px 0 4px}
-.whomap{margin:12px 0 4px;font-size:12px;color:#8b94a3;letter-spacing:.3px;text-transform:uppercase}
+.whomap{margin:12px 0 4px;font-size:12px;color:var(--ink-muted);letter-spacing:.3px;text-transform:uppercase}
 .whomap:first-child{margin-top:2px}
 /* Every other multi-item flex row on this page wraps - the presets, the stepper,
    the mod chips, the toolbar. These did not, and a long name beside a text field
    and three buttons has no give at all. */
-.whorow{display:flex;flex-wrap:wrap;align-items:center;gap:10px;padding:6px 10px;margin:3px 0;background:#12151a;border:1px solid #232b36;border-radius:8px}
-.whoname{font-weight:500;color:#e6e9ef}
+.whorow{display:flex;flex-wrap:wrap;align-items:center;gap:10px;padding:6px 10px;margin:3px 0;background:var(--bg);border:1px solid var(--border);border-radius:var(--radius-md)}
+.whoname{font-weight:500;color:var(--ink)}
 .whoacts{margin-left:auto;display:flex;flex-wrap:wrap;gap:6px;align-items:center;justify-content:flex-end}
-.whonote{padding:6px 10px;margin:3px 0;font-size:12px;color:#8b94a3}
-.whorow.quiet{border-style:dashed;color:#8b94a3}
-.whorow.asking{border-color:#7d642f;background:#1b1710}
-.whoflag{font-size:11px;color:#8b94a3}
+.whonote{padding:6px 10px;margin:3px 0;font-size:12px;color:var(--ink-muted)}
+.whorow.quiet{border-style:dashed;color:var(--ink-muted)}
+.whorow.asking{border-color:var(--refused-border);background:var(--refused-bg)}
+.whoflag{font-size:11px;color:var(--ink-muted)}
 .whoform{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin:0}
 .whoform input{font-size:12px;padding:4px 8px;width:170px;min-width:120px;flex:1 1 120px;margin:0}
 /* The by-id field is the one control here that is not about a row, so it gets
    the space a form gets rather than sitting in the list. */
-.whoform.byid{margin-top:10px;padding-top:10px;border-top:1px solid #232b36}
+.whoform.byid{margin-top:10px;padding-top:10px;border-top:1px solid var(--border)}
 .jump{display:flex;flex-wrap:wrap;gap:14px;margin:0 0 12px;font-size:12px}
-.jump a{color:#8b94a3;text-decoration:none;border-bottom:1px dotted #303845}
+.jump a{color:var(--ink-muted);text-decoration:none;border-bottom:1px dotted var(--border-control)}
 /* The map name in the running table is a link, and with no rule of its own it
    rendered as the browser default: blue, underlined, and purple once visited -
    which on a dark page reads as a bug, and gives a table cell a colour that
    changes meaninglessly depending on where somebody has clicked before. */
-.maplink{color:#e6e9ef;text-decoration:none;border-bottom:1px dotted #3d4757}
-.maplink:visited{color:#e6e9ef}
-.maplink:hover{border-bottom-color:#8b94a3}
-.jump a:hover{color:#e6e9ef}
+.maplink{color:var(--ink);text-decoration:none;border-bottom:1px dotted var(--border-control)}
+.maplink:visited{color:var(--ink)}
+.maplink:hover{border-bottom-color:var(--ink-muted)}
+.jump a:hover{color:var(--ink)}
 /* Four pages became four sections and nothing on the page said so: eight
    fieldsets in a row, no heading between them, and Mods reading as the tail of
    Restore. The rule is the seam; the heading says which section you are in and
    matches the jump link that brings you here. */
-.area{border-top:1px solid #232b36;margin-top:26px;padding-top:6px}
+.area{border-top:1px solid var(--border);margin-top:26px;padding-top:6px}
 .area:first-of-type{border-top:0;margin-top:0}
-.areah{margin:0 0 10px;font-size:13px;letter-spacing:.4px;text-transform:uppercase;color:#8b94a3;font-weight:600}
+.areah{margin:0 0 10px;font-size:13px;letter-spacing:.4px;text-transform:uppercase;color:var(--ink-muted);font-weight:600}
 .whoform.byid input{width:260px;flex:1 1 200px}
 /* Three actions, three weights. Talking to somebody and removing them should not
    be the same button, and Kick sitting beside Ban in identical grey is the
    adjacency worth designing against before Ban exists. Same three-colour rule the
    version panel and the banners keep: neutral, amber, red. */
-.whoact{font-size:12px;padding:4px 10px;border-radius:6px;cursor:pointer;
-  border:1px solid #303845;background:#12151a;color:#a9b4c4}
-.whoact:hover{border-color:#3d4757}
+.whoact{font-size:12px;padding:4px 10px;border-radius:var(--radius-sm);cursor:pointer;
+  border:1px solid var(--border-control);background:var(--bg);color:var(--ink-soft)}
+.whoact:hover{border-color:var(--border-control)}
 .whoact.talk{}
-.whoact.bite{border-color:#7d642f;color:#ffc46b}
-.whoact.bite:hover{border-color:#a1812f;background:#1b1710}
-.whoact.worst{border-color:#7d2f2f;color:#ff9d94}
-.whoact.worst:hover{border-color:#a13a3a;background:#1d1214}
+.whoact.bite{border-color:var(--refused-border);color:var(--refused)}
+.whoact.bite:hover{border-color:var(--refused);background:var(--refused-bg)}
+.whoact.worst{border-color:var(--broken-border);color:var(--broken)}
+.whoact.worst:hover{border-color:var(--broken);background:var(--broken-bg)}
 /* Three states, three colours. "Could not check" is deliberately not green and not
    quiet - the failure this panel answers was a checker that said "up to date" about a
    question it never asked, and an unknown that looks like a pass repeats it. */
 .versions{width:100%;border-collapse:collapse}
-.versions td{padding:6px 8px;border-bottom:1px solid #232b36;vertical-align:top}
-.current{color:#7fd18f;font-size:12px}
-.newer{color:#ffc46b;font-size:12px;font-weight:600}
-.unknown{color:#c9a0ff;font-size:12px;font-weight:600}
+.versions td{padding:6px 8px;border-bottom:1px solid var(--border);vertical-align:top}
+.current{color:var(--ok);font-size:12px}
+.newer{color:var(--refused);font-size:12px;font-weight:600}
+.unknown{color:var(--unknown);font-size:12px;font-weight:600}
 .dash{display:flex;flex-direction:column;gap:10px}
-.panel{background:#161b22;border:1px solid #262d38;border-radius:9px;padding:11px 13px}
-.ptitle{color:#8b94a3;font-size:11px;text-transform:uppercase;letter-spacing:.6px;margin-bottom:8px}
+.panel{background:var(--surface-raised);border:1px solid var(--border);border-radius:var(--radius-md);padding:11px 13px}
+.ptitle{color:var(--ink-muted);font-size:11px;text-transform:uppercase;letter-spacing:.6px;margin-bottom:8px}
 .stepper{display:flex;flex-wrap:wrap;gap:4px}
-.st{flex:1 1 90px;min-width:90px;font-size:11px;color:#5b6472;text-align:center}
-.st span{display:block;height:4px;border-radius:2px;background:#2a3140;margin-bottom:5px}
-.st.done{color:#7fd18f}
-.st.done span{background:#2f7d45}
-.st.now{color:#7fb2ff;font-weight:700}
-.st.now span{background:#2f6feb;animation:pulse 1.6s ease-in-out infinite}
-.st.bad{color:#ff9d94;font-weight:700}
-.st.bad span{background:#e5534b}
+.st{flex:1 1 90px;min-width:90px;font-size:11px;color:var(--ink-faint);text-align:center}
+.st span{display:block;height:4px;border-radius:2px;background:var(--border);margin-bottom:5px}
+.st.done{color:var(--ok)}
+.st.done span{background:var(--ok-border)}
+.st.now{color:var(--ink);font-weight:700}
+.st.now span{background:var(--ink-muted);animation:pulse 1.6s ease-in-out infinite}
+.st.bad{color:var(--broken);font-weight:700}
+.st.bad span{background:var(--broken-border)}
 @keyframes pulse{0%,100%{opacity:1}50%{opacity:.45}}
-.badge{display:inline-block;border-radius:999px;padding:4px 12px;font-size:12px;font-weight:600}
-.badge.good{background:#16351f;color:#7fd18f;border:1px solid #2f7d45}
-.badge.bad{background:#38191b;color:#ff9d94;border:1px solid #7d2f2f}
-.badge.new{background:#3a2f14;color:#ffc46b;border:1px solid #7d642f}
-.badge.unk{background:#2b2440;color:#c9a0ff;border:1px solid #4d3f7d}
+@media (prefers-reduced-motion:reduce){.st.now span{animation:none}}
+.badge{display:inline-block;border-radius:var(--radius-sm);padding:3px 8px;font:700 11px/1.4 var(--mono);text-transform:uppercase;letter-spacing:.6px}
+.badge.good{background:var(--ok-bg);color:var(--ok);border:1px solid var(--ok-border)}
+.badge.bad{background:var(--broken-bg);color:var(--broken);border:1px solid var(--broken-border)}
+.badge.new{background:var(--refused-bg);color:var(--refused);border:1px solid var(--refused-border)}
+.badge.unk{background:var(--unknown-bg);color:var(--unknown);border:1px solid var(--unknown-border)}
 td.points{line-height:2.4}
 table.allpoints{margin:8px 0 2px;max-width:520px}
 table.allpoints td{padding:3px 10px}
-details summary{color:#8b94a3;font-size:12px;cursor:pointer;margin-top:6px}
+details summary{color:var(--ink-muted);font-size:12px;cursor:pointer;margin-top:6px}
 td.points button{margin:0 6px 6px 0}
 .chips{display:flex;flex-wrap:wrap;gap:6px;margin-top:9px}
-.chip{font-size:11px;border-radius:6px;padding:3px 8px;border:1px solid #303845;background:#12151a;color:#a9b4c4;white-space:nowrap}
-.chip b{font-weight:600;color:#e6e9ef}
-.chip.ok{border-color:#2f7d45;color:#7fd18f}
-.chip.bad{border-color:#7d2f2f;color:#ff9d94}
-.chip.new{border-color:#7d642f;color:#ffc46b}
-.chip.unk{border-color:#4d3f7d;color:#c9a0ff}
-.ev{border-left:3px solid #2b3542;background:#161b22;border-radius:0 8px 8px 0;padding:8px 12px;margin:0 0 8px}
-.ev.err{border-left-color:#e5534b;background:#1e1618}
-.ev.warn{border-left-color:#d29922}
-.ev.busy{border-left-color:#2f6feb;background:#151d2b}
+.chip{font-size:11px;border-radius:var(--radius-sm);padding:3px 8px;border:1px solid var(--border-control);background:var(--bg);color:var(--ink-soft);white-space:nowrap}
+.chip b{font-weight:600;color:var(--ink)}
+.chip.ok{border-color:var(--ok-border);color:var(--ok)}
+.chip.bad{border-color:var(--broken-border);color:var(--broken)}
+.chip.new{border-color:var(--refused-border);color:var(--refused)}
+.chip.unk{border-color:var(--unknown-border);color:var(--unknown)}
+.ev{border-left:3px solid var(--border);background:var(--surface-raised);border-radius:0 var(--radius-md) var(--radius-md) 0;padding:8px 12px;margin:0 0 8px}
+.ev.err{border-left-color:var(--broken-border);background:var(--broken-bg)}
+.ev.warn{border-left-color:var(--refused-border)}
+.ev.busy{border-left-color:var(--border-control);background:var(--surface-raised)}
 .evhead{display:flex;gap:8px;align-items:baseline;flex-wrap:wrap}
-.evtime{color:#5b6472;font-size:11px;font-variant-numeric:tabular-nums}
+.evtime{color:var(--ink-faint);font-size:11px;font-variant-numeric:tabular-nums}
 .evicon{font-size:12px}
-.evname{color:#8b94a3;font-size:11px}
+.evname{color:var(--ink-muted);font-size:11px}
 .evtext{margin-top:2px}
-.evfields{margin-top:4px;color:#8b94a3;font-size:12px;word-break:break-all}
+.evfields{margin-top:4px;color:var(--ink-muted);font-size:12px;word-break:break-all}
 .ev details{margin-top:6px}
-.ev summary{color:#8b94a3;font-size:12px;cursor:pointer}
-.evbar{background:#2a2f36;border-radius:5px;height:6px;overflow:hidden;margin-top:7px;max-width:320px}
-.evbar div{height:100%;background:#5b9;transition:width .5s}
-.ev pre{background:#0f1620;border:1px solid #232b36;border-radius:6px;padding:8px 10px;
+.ev summary{color:var(--ink-muted);font-size:12px;cursor:pointer}
+.evbar{background:var(--border);border-radius:var(--radius-sm);height:6px;overflow:hidden;margin-top:7px;max-width:320px}
+.evbar div{height:100%;background:var(--ok-border);transition:width .5s}
+.ev pre{background:var(--surface-sunk);border:1px solid var(--border);border-radius:var(--radius-sm);padding:8px 10px;
   margin:6px 0 0;overflow-x:auto;font-size:12px;white-space:pre-wrap;word-break:break-word}
 /* What the server said, shown as it said it. Wrapped rather than scrolled sideways:
    ListPlayers on a full map is long and a horizontal scrollbar hides the end of it. */
-.rcon pre{background:#0f1620;border:1px solid #232b36;border-radius:6px;padding:8px 10px;
+.rcon pre{background:var(--surface-sunk);border:1px solid var(--border);border-radius:var(--radius-sm);padding:8px 10px;
   margin:8px 0 0;overflow-x:auto;font-size:12px;white-space:pre-wrap;word-break:break-word}
 .rconrow{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin:6px 0}
 .rconrow input[type=text]{flex:1;min-width:220px}
-.card{display:flex;gap:14px;align-items:flex-start;background:#12151a;border:1px solid #303845;border-radius:10px;padding:12px 14px;margin:10px 0}
-.staged{background:#16241b;color:#a9d8b5;border:1px solid #27452f;border-radius:8px;padding:10px 13px;margin:10px 0;font-size:13px}
-label.inline{display:inline-block;margin-left:10px;font-size:12px;color:#8b94a3}
-.callout{background:#17324a;border:1px solid #2f6feb;border-radius:10px;padding:14px 16px;margin:0 0 18px}
-.callout strong{color:#e6e9ef;font-size:15px;display:block;margin-bottom:6px}
-.callout .steps{color:#b8c6d9;font-size:13px;line-height:1.6}
-.callout code{background:#0f1620;padding:1px 5px;border-radius:4px}
+.card{display:flex;gap:14px;align-items:flex-start;background:var(--bg);border:1px solid var(--border-control);border-radius:var(--radius-md);padding:12px 14px;margin:10px 0}
+.staged{background:var(--ok-bg);color:var(--ink);border:1px solid var(--ok-border);border-radius:var(--radius-md);padding:10px 13px;margin:10px 0;font-size:13px}
+label.inline{display:inline-block;margin-left:10px;font-size:12px;color:var(--ink-muted)}
+/* Steps to do outside Obelisk. Built like a section and deliberately not cyan: the
+   cyan is the button below it. */
+.callout{background:var(--surface);border:1px solid var(--border);border-radius:var(--radius-md);padding:0 16px 12px;margin:0 0 10px;overflow:hidden}
+.callout>strong{display:block;margin:0 -16px 8px;padding:7px 16px;background:var(--surface-raised);border-bottom:1px solid var(--border);color:var(--ink);font:650 16px/1.3 var(--mono)}
+.callout .steps{color:var(--ink);font-size:13px;line-height:1.75}
 form[data-busy] button{opacity:.45;cursor:progress}
-.problem{background:#2a1d1f;color:#ffb4ab;border:1px solid #4a2b2e}
-.ok{color:#3fb950}
-.foot{color:#5b6472;font-size:11px;margin-top:22px}
+.problem{background:var(--broken-bg);color:var(--ink);border:1px solid var(--broken-border)}
+.ok{color:var(--ok)}
+.foot{color:var(--ink-faint);font-size:11px;margin-top:22px}
 .toolbar{display:flex;gap:10px;align-items:center;flex-wrap:wrap;
-  position:sticky;top:var(--topH,86px);z-index:20;background:#12151a;
-  padding:10px 0;margin:0 0 10px;border-bottom:1px solid #20262f}
+  position:sticky;top:var(--topH,86px);z-index:20;background:var(--bg);
+  padding:10px 0;margin:0 0 10px}
 .toolbar input[type=search]{flex:1;min-width:240px;max-width:none}
 .chk{display:flex;gap:6px;align-items:center;font-weight:500;margin:0;white-space:nowrap}
-.hint{color:#8b94a3;font-size:12px}
+.hint{color:var(--ink-muted);font-size:12px}
 .index{display:flex;gap:6px;flex-wrap:wrap;margin:0 0 12px}
-.index a{color:#a9b4c4;background:#1a1f27;border:1px solid #262d38;border-radius:999px;
-  padding:4px 11px;font-size:12px;text-decoration:none}
-.index a:hover{border-color:#2f6feb;color:#e6e9ef}
-.count{color:#5b6472;font-size:11px;margin-left:6px;font-variant-numeric:tabular-nums}
-legend .gtoggle{background:none;color:#8b94a3;font:inherit;font-size:11px;
-  text-transform:uppercase;letter-spacing:.6px;padding:0;cursor:pointer}
-legend .gtoggle:hover{color:#e6e9ef}
-.tag.chg{background:#17324a;color:#7fb2ff}
+.index a{color:var(--ink-soft);border:1px solid var(--border);border-radius:var(--radius-md);
+  padding:2px 9px;font-size:12px;text-decoration:none}
+.index a:hover{border-color:var(--border-control);color:var(--ink)}
+.count{color:var(--ink-faint);font-size:11px;margin-left:6px;font-variant-numeric:tabular-nums}
+legend .gtoggle,legend .gtoggle:hover{background:none;color:inherit;font:inherit;padding:0;cursor:pointer}
+.tag.chg{background:none;color:var(--ink);box-shadow:inset 0 0 0 1px var(--border-control)}
 table.grid{max-width:420px;margin:6px 0}
 table.grid input{max-width:120px;padding:4px 8px}
 table.grid td,table.grid th{padding:4px 10px}
@@ -236,7 +307,7 @@ STICKY_JS = """
   const top = document.querySelector('header.top');
   if (!top) return;
   const set = () => document.documentElement.style.setProperty(
-    '--topH', (top.offsetHeight - 24) + 'px');
+    '--topH', (top.offsetHeight - 20) + 'px');
   set();
   addEventListener('resize', set);
 })();
@@ -1307,12 +1378,15 @@ def job_result(job):
 def _pending_buttons(players):
     """Apply, discard, and what is known about who would be restarted."""
     total, _counts, silent = players or (0, {}, [])
+    # Neither of these is a fault, and both used to be drawn as one. A map that did
+    # not answer is an unknown; players being online is a reason to hold off. Red is
+    # for something broken, and nothing here is.
     note = ""
     if silent:
-        note = ('<div class=problem>%d map(s) did not answer, so it is not known '
+        note = ('<div class=unsure>%d map(s) did not answer, so it is not known '
                 'whether anyone is on them.</div>' % len(silent))
     elif total:
-        note = ('<div class=problem>%d player(s) are online - applying now would '
+        note = ('<div class=warn>%d player(s) are online - applying now would '
                 'restart their servers.</div>' % total)
     return (note +
             '<button type=submit name=apply value=1>Apply now</button> '
@@ -1693,7 +1767,8 @@ def render_status(status, players=None, addresses=None, host_known=True):
         # the restore flow had - on the page most people look at first.
         label = s.get("label") or s.get("service") or s.get("name") or "?"
         if players is not None and label in seen:
-            cell = '<td class=num>%d</td>' % seen[label]
+            cell = ('<td class="num%s">%d</td>'
+                    % ("" if seen[label] else " zero", seen[label]))
         else:
             # The dash carries its own explanation, because a dash beside a row Docker
             # still calls "serving" is otherwise indistinguishable from a quiet map.
@@ -2130,7 +2205,7 @@ def render_ban_confirm(label, name, netid, problem=""):
     Asked on the row, like the kick, so there is no live Ban still sitting underneath
     an unanswered question.
     """
-    warn = ('<span class=whoflag style="color:#ff9d94">%s</span>' % _e(problem)
+    warn = ('<span class=whoflag style="color:var(--broken)">%s</span>' % _e(problem)
             if problem else "")
     return ('<span class=whoflag><b>Ban %s from the whole cluster?</b> They are removed '
             'from every map, not just %s, and stay out until somebody unbans them. '
@@ -2355,7 +2430,7 @@ def render_unban_confirm(name, netid, when="", problem=""):
     type without reading.
     """
     who = _e(name) if name else "this id"
-    warn = ('<span class=whoflag style="color:#ff9d94">%s</span>' % _e(problem)
+    warn = ('<span class=whoflag style="color:var(--broken)">%s</span>' % _e(problem)
             if problem else "")
     return ('<span class=whoflag><b>Unban %s?</b> The ban is lifted on every map and '
             'they can join again. The record below is kept and marked unbanned, not '
@@ -2499,7 +2574,7 @@ def render_cap_confirm(netid, action="allow", when="", problem=""):
     name the ban guard asks for - and a confirmation people type without reading is
     worth less than one they read.
     """
-    warn = ('<span class=whoflag style="color:#ff9d94">%s</span>' % _e(problem)
+    warn = ('<span class=whoflag style="color:var(--broken)">%s</span>' % _e(problem)
             if problem else "")
     if action == "revoke":
         head = ('<b>Stop letting %s past the player cap?</b> They can still join when '
@@ -3278,7 +3353,8 @@ def render_setup(setup_needed=True, error="", has_password=False):
     so the steps come first, numbered, in their words - and they go to the container's
     Console, which prints only the code, rather than a log that can be enormous.
     """
-    err = '<div class=problem>%s</div>' % _e(error) if error else ""
+    # A code that was not accepted is a refusal: nothing broke and nothing changed.
+    err = warn_block(error) if error else ""
     if not setup_needed:
         return _render_signin(err, has_password)
     return ('%s'
@@ -3458,7 +3534,7 @@ def _mod_card(card, listed):
     """
     already = card["id"] in modlib.parse(listed)
     picture = ('<img src="%s" alt="" width=64 height=64 style="border-radius:8px;'
-               'flex:0 0 auto;background:#12151a">' % _e(card["thumbnail"])
+               'flex:0 0 auto;background:var(--bg)">' % _e(card["thumbnail"])
                if card.get("thumbnail") else "")
     who = ", ".join(a for a in card.get("authors") or [] if a)
     bits = []
@@ -3561,8 +3637,8 @@ def _add_a_mod(store, found=None, problem=""):
 BACKUP_PROGRESS = """
 <div id=bkwrap hidden>
   <div class=note><strong id=bkphase>Backing up</strong> <span id=bkdetail></span></div>
-  <div style="background:#2a2f36;border-radius:6px;height:10px;overflow:hidden;margin:8px 0">
-    <div id=bkbar style="height:100%;width:0;background:#5b9;transition:width .4s"></div>
+  <div style="background:var(--border);border-radius:var(--radius-sm);height:10px;overflow:hidden;margin:8px 0">
+    <div id=bkbar style="height:100%;width:0;background:var(--ok-border);transition:width .4s"></div>
   </div>
 </div>
 <div id=bkresult></div>

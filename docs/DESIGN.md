@@ -13,7 +13,7 @@ wrong. Three things follow from that:
 
 Status of this document: the visual rules in sections 1 to 5 restyle what the UI already
 shows. Section 7 lists behaviour the UI does not have yet. Section 8 maps the rules onto
-the current stylesheet in `obelisk/ui.py`.
+the stylesheet in `obelisk/ui.py` and says what has been applied.
 
 ## 1. Colour
 
@@ -327,10 +327,26 @@ Two cautions before building these:
 - The label of a setting can carry "CHANGED" and "NEEDS RESTART" at once. Two tags is the
   limit; a third fact goes in the help line.
 
-## 8. Mapping to the current stylesheet
+## 8. Mapping to the stylesheet
 
-The shipped `CSS` string in `obelisk/ui.py` holds 54 distinct colours, 9 corner radii and
-7 font sizes, and defines no focus style. These are the changes that move it to this spec.
+Before this spec, the `CSS` string in `obelisk/ui.py` held 54 distinct colours, 9 corner
+radii and 7 font sizes, and defined no focus style. The table below is what moved it here.
+
+Applied: every row of the table except the kind word, and the tokens are declared once
+at the top of the stylesheet. `test_ui` fails if a literal colour appears below them, or
+if `--action` is used by anything but the button.
+
+Not applied yet:
+
+- **Kind words.** Messages carry a shaped mark for their kind (diamond, square, hollow
+  circle) but not the word ("Not applied.", "Broken."). Adding the word means deciding,
+  for each of about 80 messages, which kind it really is.
+- **Messages in the wrong colour.** Several `.problem` messages are refusals, cautions or
+  "not set up" notices, not faults. The pending panel and the setup page are corrected;
+  the rest need the same audit as the kind words.
+- **One primary button per view.** Every plain `button` is still filled. Pages with two
+  need one of them marked secondary.
+- **The relay's own status page** in `obelisk/bot.py` has a separate stylesheet.
 
 | Today | Change to |
 | --- | --- |

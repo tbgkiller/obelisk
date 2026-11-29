@@ -7,6 +7,22 @@ ASA cluster, and the private history of that cluster is not part of this repo. T
 reasoning worth keeping from that development is recorded below, because the decisions
 explain why the code looks the way it does.
 
+### The design language
+
+`docs/DESIGN.md` is the spec for how the web UI looks and reads: what each colour means,
+the token values, the components, and the voice. The stylesheet in `obelisk/ui.py` now
+draws every colour from tokens declared once at its top.
+
+What changed on the page: a lighter night-blue ground and a cyan main button, both taken
+from the icon; 15px text; fixed-width labels and numbers; sections with a title strip;
+settings rows with the label beside the field; striped tables; a visible keyboard focus
+ring; and borders and small text that meet a contrast floor they did not before.
+
+Colour now means one thing. The cyan is the main button and nothing else: the step in
+progress, a running activity row, the "changed" tag and the setup steps no longer borrow
+it. Under Apply, "players are online" is drawn as a refusal and "a map did not answer" as
+an unknown; both used to be the red of a fault.
+
 ### The settings engine
 
 Every setting is declared once with a label, help text, type, range and target. The admin
