@@ -30,6 +30,11 @@ missing admin password and a rejected setting are no longer drawn as faults, a v
 check that failed is an unknown rather than a footnote, and a finished action says
 "Done." in green.
 
+A page has one filled button. Every plain button used to be filled, so the Cluster page
+with a change waiting offered three and the Data page five. The rest are now an outline
+(a section's own main action) or underlined text. On the Cluster page the plan's Launch
+steps back to an outline whenever the pending panel is showing its Apply now.
+
 ### The settings engine
 
 Every setting is declared once with a label, help text, type, range and target. The admin

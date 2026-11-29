@@ -1791,6 +1791,37 @@ check("the main action colour is used by the button and nothing else",
       ui.CSS[_tokens_end:].count("var(--action)") == 1,
       ui.CSS[_tokens_end:].count("var(--action)"))
 
+# ---- one filled button to a page
+#
+# Every plain <button> was filled, so a page with four forms had four answers to "what
+# do I press". A button with no class is the filled one; `second` is an outline and
+# `ghost` is underlined text. The count that matters is per page, so a section that is
+# not its page's main action must not carry a filled button at all.
+def _filled(page):
+    return _re.findall(r"<button(?![^>]*\bclass=)[^>]*>([^<]*)", page)
+
+
+check("setup has one, and it is the way in", _filled(render_setup()) == ["Continue"],
+      _filled(render_setup()))
+check("so does sign-in", _filled(render_setup(False)) == ["Sign in"],
+      _filled(render_setup(False)))
+check("the settings page's is Save, and the password form under it is not competing",
+      _filled(render_settings(st, signin=ui.render_signin_settings(False)))
+      == ["Save changes"],
+      _filled(render_settings(st, signin=ui.render_signin_settings(False))))
+check("the pending panel's is Apply now", _filled(_pp) == ["Apply now"], _filled(_pp))
+check("the plan carries the page's button when nothing else does",
+      len(_filled(render_cluster(st, plan))) == 1, _filled(render_cluster(st, plan)))
+check("and steps back to an outline when the pending panel has it",
+      _filled(render_cluster(st, plan, main_action=False)) == []
+      and "<button class=second type=submit formaction=\"/admin/launch\""
+      in render_cluster(st, plan, main_action=False),
+      _filled(render_cluster(st, plan, main_action=False)))
+check("the update panel has none: it is never its page's main action",
+      _filled(_p) == [], _filled(_p))
+check("the outline has a look of its own", "\nbutton.second,button.second:hover{" in ui.CSS,
+      "no button.second rule")
+
 # ---- every message opens with the word for its kind
 #
 # A box that is only amber or only red says which kind it is to somebody who can tell
@@ -3626,6 +3657,8 @@ _ccheck("without telling the operator to reload, which would delete the verdict"
 # An amber at the head of this page is about a screen above the box, and a console the
 # operator lands on looks identical to the one they pressed Send on.
 _refused = _mapc(refusal="Type a command first - nothing was sent to The Island.")
+_ccheck("a map's page has no filled button: nothing on it is the one thing to press",
+      _filled(_refused) == [], _filled(_refused))
 _ccheck("a refusal draws inside the console box",
       "Type a command first" in _from(_refused, "<fieldset id=console>"),
       _window(_refused, "id=console", 600))

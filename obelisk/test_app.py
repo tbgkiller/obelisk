@@ -5792,6 +5792,9 @@ for _anchor, _title in (("backups", "Back up"), ("cloud", "Off-site"),
     check("which is the word the jump row used to get here",
           ('<a href="#%s">%s</a>' % (_anchor, _title)) in _data_pg4,
           _window(_data_pg4, "<div class=jump>", 300))
+_filled4 = _re.findall(r"<button(?![^>]*\bclass=)[^>]*>([^<]*)", _data_pg4)
+check("the data page has one filled button, and it is the safe one",
+      _filled4 == ["Back up now"], _filled4)
 check("the headings come before the boxes they head",
       _in_order(_data_pg4, "<h2 class=areah>Back up</h2>", "Back up now",
                 "<h2 class=areah>Off-site</h2>", "<h2 class=areah>Restore</h2>",
@@ -7983,6 +7986,12 @@ async def _two_panels():
               _window(body, "name=apply", 260))
         check("and the update panel no longer says there is nothing to apply",
               "Apply is off" not in body, _window(body, "Apply is off", 300))
+        # One filled button to a page. With a change waiting, three panels on this
+        # page each had one: Apply now here, Apply now in the update panel, and the
+        # plan's Apply and restart.
+        _filled2p = _re.findall(r"<button(?![^>]*\bclass=)[^>]*>([^<]*)", body)
+        check("and it is the page's one filled button",
+              _filled2p == ["Apply now"], _filled2p)
     finally:
         await client.close()
         _appmod.ARK_UPDATE.clear()

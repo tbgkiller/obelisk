@@ -101,6 +101,12 @@ button:hover{background:var(--action-hover)}
 /* The cyan is the main action and nothing else, so the second button in a row is
    underlined text: the filled one is then the only button-shaped thing beside it. */
 button.ghost,button.ghost:hover{background:none;color:var(--ink);padding:9px 6px;text-decoration:underline;text-underline-offset:3px}
+/* Three weights. Filled is the one main action on a page. An outline is a section's own
+   main action when the page's filled button is somewhere else - on the Data page the
+   backup button is filled, so inspecting an archive and connecting a cloud are
+   outlined. Underlined text is the rest. Two filled buttons on one page is two answers to "what do I press". */
+button.second,button.second:hover{background:none;color:var(--ink);box-shadow:inset 0 0 0 1px var(--border-control)}
+button.second:hover{box-shadow:inset 0 0 0 1px var(--ink)}
 button:disabled{opacity:.45;cursor:not-allowed}
 table{width:100%;border-collapse:separate;border-spacing:0;background:var(--surface);border:1px solid var(--border);border-radius:var(--radius-md);overflow:hidden}
 th{text-align:left;font:600 11px/1.4 var(--mono);text-transform:uppercase;letter-spacing:.7px;color:var(--ink);background:var(--surface-raised);padding:6px 12px;border-bottom:1px solid var(--border)}
@@ -890,11 +896,11 @@ def render_ark_update(store, status, ready=None, job=None, owns=True,
         # primed?" was the right question. The way to rehearse it again anyway is
         # folded away below, behind a confirm.
         offered = state.get("prime_offered", True)
-        prime = ('<button type=submit formaction="/admin/update/prime"%s>Prime update'
+        prime = ('<button class=second type=submit formaction="/admin/update/prime"%s>Prime update'
                  '</button> ' % ("" if staging_on else " disabled")) if (
                      offered or not staging_on) else ""
         buttons = job_result(job) + prime + (
-            '<button type=submit formaction="/admin/update/apply"%s>Apply now</button> '
+            '<button class=second type=submit formaction="/admin/update/apply"%s>Apply now</button> '
             % ("" if can_apply else " disabled"))
         buttons += ('<label class=inline><input type=checkbox name=force value=1> '
                     'apply even with players online</label>')
@@ -2875,7 +2881,7 @@ def render_console(name, key, world=None, result=None, ask="", refusal="",
             '<div class=rconrow>'
             '<input type=text name=text placeholder="ListPlayers" autocomplete=off '
             'spellcheck=false>'
-            '<button type=submit name=send value="1">Send</button></div>'
+            '<button class=second type=submit name=send value="1">Send</button></div>'
             '<div class=help>Anything that destroys, kicks, bans or stops is asked '
             'about before it is sent. %s</div>'
             '</form>' % (action, buttons, what, action,
@@ -3267,7 +3273,7 @@ def _own_maps(store, values=None, saves=None, listed=(), opened=False,
             '%s%s'
             '<div class=help style="margin:14px 0 6px"><b>Define a map</b></div>'
             '%s%s%s%s'
-            '<button type=submit name=define value=1>Add this map</button>'
+            '<button class=second type=submit name=define value=1>Add this map</button>'
             '</form></details>'
             % (" open" if opened else "", rows,
                warn_block(refusal) if refusal else "",
@@ -3286,7 +3292,7 @@ def render_cluster(store, plan, status=None, roster=None, web_address="",
                    bans_pending=None, bans_notice=None,
                    bans_total=None,
                    caps=None, caps_pending=None,
-                   caps_notice=None, caps_total=None):
+                   caps_notice=None, caps_total=None, main_action=True):
     # Ports, RAM and role left this page for each map's own. What stays is the way
     # in, which is also the only entry point before anything has been launched: there
     # is no running-maps row to click on a cluster that has never started.
@@ -3301,13 +3307,17 @@ def render_cluster(store, plan, status=None, roster=None, web_address="",
     msgs += "".join('<div class=note><b class=kind>Note.</b> %s</div>' % _e(n) for n in plan["notes"])
 
     up = (status or {}).get("running", 0)
+    # One filled button to a page. This is it unless the page already has one - the
+    # caller says so when the pending panel is showing its own Apply now above this,
+    # and then this one steps back to an outline rather than competing with it.
+    weight = "" if main_action else " class=second"
     if up:
-        launch = ('<button type=submit formaction="/admin/launch"%s>Apply and restart</button> '
+        launch = ('<button%s type=submit formaction="/admin/launch"%s>Apply and restart</button> '
                   '<button class=ghost type=submit formaction="/admin/stop">Stop cluster</button>'
-                  % ("" if plan["ok"] else " disabled"))
+                  % (weight, "" if plan["ok"] else " disabled"))
     else:
-        launch = ('<button type=submit formaction="/admin/launch"%s>Launch cluster</button>'
-                  % ("" if plan["ok"] else " disabled"))
+        launch = ('<button%s type=submit formaction="/admin/launch"%s>Launch cluster</button>'
+                  % (weight, "" if plan["ok"] else " disabled"))
     # This sentence already named the port Obelisk answers on, and the Connect panel
     # printed the whole URL a screen below it - the same fact twice on one page. The
     # sentence carries it now, and the panel is gone.
@@ -3461,7 +3471,7 @@ def render_signin_settings(has_password, message="", refusal=""):
             '<div class=f><label for=newpw2>Type it again</label>'
             '<input id=newpw2 type=password name=confirm autocomplete=new-password '
             'minlength=8></div>'
-            '<button type=submit>%s</button></form>%s'
+            '<button class=second type=submit>%s</button></form>%s'
             % (note, state, "New password" if has_password else "Password",
                "Change password" if has_password else "Set password", remove))
 
@@ -3512,7 +3522,7 @@ def render_mods(store, health=None, found=None, problem="", known=None,
                _e(m), " disabled" if i == 0 else "",
                _e(m), " disabled" if i == len(ids) - 1 else "",
                _e(m),
-               ' <button name=refetch value="%s" title="clear it so the server '
+               ' <button class=second name=refetch value="%s" title="clear it so the server '
                'downloads it again">Re-download</button>' % _e(m)
                if h.get("status") in ("stub", "missing") else ""))
 
@@ -3588,7 +3598,7 @@ def _mod_card(card, listed):
         #
         # The id was never lost. The button was aimed at the wrong endpoint. So it is
         # pointed at the one that edits the list, and the card stays where it reads.
-        action = ('<button type=submit name=addmod value="%s" '
+        action = ('<button class=second type=submit name=addmod value="%s" '
                   'formaction="/admin/mods">Add to cluster</button>'
                   % _e(card["id"]))
     return ('<div class=card>%s<div style="flex:1 1 auto;min-width:0">'
@@ -3627,7 +3637,7 @@ def _add_a_mod(store, found=None, problem=""):
                    '<span class=help>enables search and browse</span></label>'
                    '<input type=password name=apikey autocomplete=off '
                    'placeholder="paste a key from console.curseforge.com"> '
-                   '<button type=submit>Save key</button>'
+                   '<button class=second type=submit>Save key</button>'
                    '<div class=help>Free from <code>console.curseforge.com</code>. '
                    'Without one you can still add any mod by pasting its Project ID '
                    'above - the key only adds searching from in here. Stored like any '
@@ -3825,7 +3835,7 @@ def render_restore(store, archives, chosen=None, info=None, notes=(),
             '<form method=post action="/admin/restore/inspect">'
             '<fieldset><legend>1. Choose an archive</legend><div class=f>'
             '<select name=archive id=archivepick data-looked="%s">%s</select> '
-            '<button type=submit>Look inside</button>'
+            '<button class=second type=submit>Look inside</button>'
             '<div class=help>Nothing is changed by looking. The archive is opened and '
             'read, which is also how it is checked.</div></div></fieldset></form>'
             '%s'
@@ -3839,7 +3849,7 @@ def render_restore(store, archives, chosen=None, info=None, notes=(),
             '<input name=confirm id=runconfirm autocomplete=off placeholder="%s"> '
             '<label class=inline><input type=checkbox name=force> Restore even if '
             'players are on it</label> '
-            '<button type=submit id=runbtn%s>Restore this map</button>'
+            '<button class=second type=submit id=runbtn%s>Restore this map</button>'
             '<div class=help>Only the map you pick is stopped; the rest of the cluster '
             'keeps serving. Its current world is copied first, and the world being '
             'replaced is kept on disk afterwards - nothing is deleted. Worlds only: '
@@ -3940,7 +3950,7 @@ def _point_button(map_name, point, ghost=False, label=None, note=None):
             said += '<div class="help pointnote">%s</div>' % _e(note)
     return ('<button%s type=submit name=point value="%s|%s" data-confirm="%s">'
             '%s%s</button>'
-            % (" class=ghost" if ghost else "", _e(point["map"]), _e(point["name"]),
+            % (" class=ghost" if ghost else " class=second", _e(point["map"]), _e(point["name"]),
                _e(text), _e(label or point["ago"]), said))
 
 
@@ -4173,7 +4183,7 @@ def render_cloud(store, state, remote=None, message="", problem="", warning=""):
                 '<fieldset><legend>Off-site copies</legend>'
                 '<table><tr><th>Archive</th><th class=num>Size</th><th>When</th></tr>%s</table>'
                 '<form method=post action="/admin/cloud/push" style="margin-top:12px">'
-                '<button type=submit>Upload the newest backup now</button></form>'
+                '<button class=second type=submit>Upload the newest backup now</button></form>'
                 '</fieldset>'
                 '<fieldset><legend>Restore from the cloud</legend>'
                 '<form method=post action="/admin/cloud/pull">'
@@ -4217,7 +4227,7 @@ def render_cloud(store, state, remote=None, message="", problem="", warning=""):
             '<input type=text name=access_key_id placeholder="access key id"> '
             '<input type=password name=secret_access_key placeholder="secret key">'
             '<div class=help>Only for providers that use keys instead of a sign-in.</div></div>'
-            '<button type=submit>Connect and test</button>'
+            '<button class=second type=submit>Connect and test</button>'
             '<div class=help style="margin-top:8px">Nothing is called connected until a '
             'test upload path actually answers.</div>'
             '</fieldset></form>' % opts)

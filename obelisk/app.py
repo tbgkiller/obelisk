@@ -706,10 +706,15 @@ def build_app(store, docker=None):
         # inside it, so the server-rendered paint and the polled one are the same
         # element rather than two of them stacked.
         launched = bool((st or {}).get("compose_exists"))
+        # Rendered first because the plan below has to know whether it is there: the
+        # page gets one filled button, and when changes are waiting it is this panel's
+        # Apply now rather than the plan's Launch.
+        waiting = _pending_panel()
         return (banner + ui.render_jump(launched) + _summary_band(st)
-                + _pending_panel() + _update_panel() +
+                + waiting + _update_panel() +
                 ui.render_stop_job(_sjob_live()) + ui.STOP_JS +
                 ui.render_cluster(store, plan, status=_label_services(st),
+                                  main_action="name=apply" not in waiting,
                                   roster=_roster_now(),
                                   web_address=_web_address(),
                                   maps_editor=ui.render_maps_editor(

@@ -31,8 +31,9 @@ Five colours carry meaning. Each means one thing and is used for nothing else.
 
 Rules:
 
-1. One filled `--action` button per view. Every other action is a text link or a small
-   outlined button.
+1. One filled `--action` button per page. A section's own main action is an outlined
+   button when the page's filled one is elsewhere. Every other action is underlined text
+   or a small outlined button.
 2. In progress has no colour. The current step, a starting map and the "changed" tag are
    neutral `--ink`. They do not borrow `--action`.
 3. A status colour is always paired with a word and a shaped mark: circle for ok, square
@@ -157,14 +158,30 @@ underline; other tabs are `--ink-muted`.
 
 ### Buttons
 
-- **Primary:** `--action` fill, `--on-action` text, weight 600, `--radius-md`. One per view.
-- **Secondary:** underlined `--ink` text, no box. Example: "Discard all" beside "Apply now".
+- **Primary** (`<button>`): `--action` fill, `--on-action` text, weight 600, `--radius-md`.
+  One per page.
+- **Section** (`class=second`): same size, `--ink` text, a 1px `--border-control` outline
+  that turns `--ink` on hover. For a section's own main action when it is not the page's.
+- **Secondary** (`class=ghost`): underlined `--ink` text, no box. Example: "Discard all"
+  beside "Apply now".
 - **Small row button:** 12px, 1px `--border-control` outline, `--radius-sm`. Example: "Start".
 - **Disabled:** 45% opacity, and always beside one sentence saying why and what unlocks it.
 - **Focus:** 2px solid `--focus` with a 2px offset, on every control.
 
 Labels are a verb and its object in sentence case: "Apply now", "Stop cluster". Never
 "OK", "Submit" or "Yes".
+
+Which button is filled on each page:
+
+| Page | Filled button |
+| --- | --- |
+| Setup and sign-in | Continue / Sign in |
+| Settings | Save changes |
+| Cluster | Apply now in the pending panel when changes are waiting; otherwise the plan's Launch cluster or Apply and restart |
+| Data | Back up now |
+| A map's page | None. Nothing on it is the one thing to press. |
+
+A page may have no filled button. It may not have two.
 
 ### Messages
 
@@ -363,10 +380,11 @@ Applied after the first pass:
   stale, and "no map answered" were grey or amber and are violet. Results of a finished
   action were grey notes and are green "Done." messages.
 
+- **One filled button per page.** Section 4 lists which. `test_ui` and `test_app` count
+  the filled buttons on each page.
+
 Not applied yet:
 
-- **One primary button per view.** Every plain `button` is still filled. Pages with two
-  need one of them marked secondary.
 - **The relay's own status page** in `obelisk/bot.py` has a separate stylesheet.
 - **Activity rows** keep their own look (`.ev`), which this spec does not define.
 
