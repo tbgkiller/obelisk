@@ -367,7 +367,8 @@ class Relay:
         self.recent = {}                    # (label, name, what) -> time, for join/leave de-dupe
         self.online_by_map = {}             # label -> player count (refreshed by poll_online)
         self.online_names = {}              # label -> [{"name", "netid"}], same poll
-        self.online_total = 0               # cluster-wide player count, cached
+        self.online_total = None            # players on the maps that answered the last
+                                            # poll; None = no map answered (unknown, not 0)
         self.map_up = {}                    # label -> bool, RCON reachable
         self.last_refresh = 0.0             # epoch of last successful refresh
 
@@ -531,7 +532,15 @@ class Relay:
 
 
     async def refresh_online(self):
-        """Ask every map who is connected; update the cached cluster count."""
+        """Ask every map who is connected; update the cached cluster count.
+
+        online_total is this pass's measurement and nothing else: the sum over the maps
+        that answered. online_by_map still holds a quiet map's last-known count (its
+        readers all filter on map_up), but that remembered number must never reach a
+        total presented as current - a map that crashed with five people on it would
+        keep five ghosts in "Players online" until it came back. When no map answers
+        the total is None: nobody was asked, which is not the same as nobody being on.
+        """
         async def one(label, hp):
             try:
                 txt = await rcon(hp[0], hp[1], "ListPlayers")
@@ -544,12 +553,18 @@ class Relay:
             if players is not None:
                 self.online_by_map[label] = len(players)
                 self.online_names[label] = players
-        self.online_total = sum(self.online_by_map.values())
+        self.online_total = self.measured_total()
         self.last_refresh = time.time()
         return self.online_total
 
-    async def poll_online(self):
+    def measured_total(self):
+        """Players on the maps that answered the last poll, or None if none did."""
+        live = [n for l, n in self.online_by_map.items() if self.map_up.get(l)]
+        return sum(live) if live else None
+
+    async def poll_online(self, sleep=None):
         """Background refresh so join-time whispers cost no extra RCON calls."""
+        sleep = sleep or asyncio.sleep
         if ONLINE_POLL_SECONDS <= 0:
             log.info("cluster online poller disabled")
             return
@@ -559,16 +574,16 @@ class Relay:
                 await self.refresh_online()
             except Exception as e:
                 log.warning("refresh_online failed: %s", e)
-            await asyncio.sleep(ONLINE_POLL_SECONDS)
+            await sleep(ONLINE_POLL_SECONDS)
 
     def online_summary(self):
         """One-line cluster population summary for in-game chat.
 
         Only maps that answered the last poll, the same rule the status page keeps.
-        online_by_map deliberately holds a map's last-known count when it goes quiet,
-        which is fine for a number nobody is deciding anything on - but the web UI
-        stopped serving those and this did not, so the page and the game could give a
-        player two different answers about who is on. One poll, one answer.
+        online_by_map holds a map's last-known count when it goes quiet, so every reader
+        filters on map_up - this, online_total, the status page and the web UI's
+        snapshot - or the page and the game could give a player two different answers
+        about who is on. One poll, one answer.
 
         Nothing answering at all is not an empty cluster. It is the question not having
         been asked, and saying "you have the cluster to yourself" to somebody standing
@@ -614,15 +629,18 @@ class Relay:
         maps = []
         for label in SERVERS:
             s = stats.get(label, {}) if isinstance(stats, dict) else {}
+            up = bool(self.map_up.get(label))
             maps.append({
                 "map": label,
-                "up": bool(self.map_up.get(label)),
-                "players": self.online_by_map.get(label, 0),
+                "up": up,
+                # None, not the last-known count and not 0: a map that did not answer
+                # the last poll has an unknown number of players on it.
+                "players": self.online_by_map.get(label) if up else None,
                 "mem": s.get("mem"), "mem_pct": s.get("mem_pct"),
                 "restarts": s.get("restarts"), "uptime": s.get("uptime"),
             })
         return {
-            "total": self.online_total,
+            "total": self.measured_total(),   # None when no map answered
             "maps_up": sum(1 for m in maps if m["up"]),
             "maps_total": len(maps),
             "next_wipe": self.next_wipe_text(),
@@ -647,7 +665,8 @@ class Relay:
             rows.append(
                 "<tr><td><span class='dot %s'></span>%s</td><td class=%s>%s</td>"
                 "<td class=num>%s</td><td class='num %s'>%s</td><td class='num %s'>%s</td></tr>"
-                % (dot, m["map"], dot, state, m["players"], memcls, memtxt, rscls,
+                % (dot, m["map"], dot, state,
+                   "-" if m["players"] is None else m["players"], memcls, memtxt, rscls,
                    "-" if rs is None else rs))
         age = d["last_refresh"]
         agetxt = "just now" if age is None or age < 5 else "%ds ago" % age
@@ -692,7 +711,8 @@ td.ok{color:#3fb950}td.bad{color:#f85149;font-weight:600}
 </table>
 %s
 <div class=foot>RCON polled %s &middot; wipe schedule %s</div>
-</div></body></html>""" % (CLUSTER_NAME, CLUSTER_NAME, d["total"], d["maps_up"], d["maps_total"], d["next_wipe"],
+</div></body></html>""" % (CLUSTER_NAME, CLUSTER_NAME, "-" if d["total"] is None else d["total"],
+                           d["maps_up"], d["maps_total"], d["next_wipe"],
                            "\n".join(rows), note, agetxt, d["wipe_times"])
 
     async def status_server(self):
@@ -746,7 +766,7 @@ td.ok{color:#3fb950}td.bad{color:#f85149;font-weight:600}
             hp = SERVERS.get(label)
             if hp:
                 await self.whisper(hp, name, WELCOME_MSG.format(name=name, label=label, cluster=CLUSTER_NAME))
-                if self.online_total > 0:
+                if self.online_total:           # None (nothing answered) or 0: say nothing
                     await self.whisper(hp, name, self.online_summary())
         if JOIN_LEAVE and self.discord_send:
             arrow = "\u2192" if what == "joined" else "\u2190"
@@ -1114,13 +1134,11 @@ def online_roster():
 def online_snapshot():
     """What the relay measured on its last pass. (by_map, total, age), or None.
 
-    **Only maps that answered that pass.** online_by_map deliberately keeps a map's
-    last-known count when it goes quiet - the relay wants that, because the in-game
-    population summary is better off saying something slightly old than nothing. A
-    status page is not, and the difference is not cosmetic: a map that had nobody on
-    it, gained players, then stopped answering would show a confident "0" next to an
-    age of "just now". That is the exact mistake this whole feature exists to prevent,
-    dressed as the feature working.
+    **Only maps that answered that pass.** online_by_map keeps a map's last-known
+    count when it goes quiet, and a remembered number is not a measurement: a map that
+    had nobody on it, gained players, then stopped answering would show a confident
+    "0" next to an age of "just now". That is the exact mistake this whole feature
+    exists to prevent, dressed as the feature working.
 
     The relay already knows which is which - map_up is set on the same line that keeps
     the old number - so the snapshot drops the ones that did not answer and adds up
