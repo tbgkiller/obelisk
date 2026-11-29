@@ -259,6 +259,30 @@ A badge is a small square label: status ground, edge and text colour, mono capit
 A container that restarts every few seconds is broken, even though Docker calls it
 running.
 
+### Activity rows
+
+The Activity feed is a ruled list, not a stack of cards. Each row has a head line and a
+sentence under it:
+
+- **Head:** the time in mono `--ink-faint`; the kind as a word with a shaped mark; the
+  event name at the right in mono `--ink-muted`.
+- **Sentence:** in `--ink`. Under it, any fields as `code`, and a "details" fold that
+  opens by itself on a Broken row.
+- Rows are separated by a `--border` line. A Broken row also has the `--broken-bg` ground.
+
+| Kind word | Mark and colour | Events |
+| --- | --- | --- |
+| Done | circle, `--ok` | It finished and worked |
+| Broken | square, `--broken` | It failed, or the announcer called it an error |
+| Refused / Not set up / Partly done / Waiting / Warning | diamond, `--refused` | Held back or needs a look; the word says which |
+| Unknown | hollow circle, `--unknown` | The check itself could not be made |
+| Started / Working / Stopped / Update | no mark, `--ink-muted` | Progress and news |
+| (none) | | A plain note. Nothing to flag needs no label. |
+
+There are no emoji. Discord prints an icon per event and this page prints the word that
+icon stands for: both read the one table in `announce.ICONS`, so they cannot disagree
+about whether something worked. A job in progress is neutral, its bar included.
+
 ### Steps box
 
 For anything the admin must do outside Obelisk. A `--surface` box with the instruction as
@@ -388,9 +412,12 @@ Applied after the first pass:
   if the two copies differ. That page is switched off inside Obelisk and only shows
   when the relay is run standalone.
 
+- **Activity rows.** Drawn as section 4 describes. The old rows were cards with a
+  coloured left edge and Discord's emoji.
+
 Not applied yet:
 
-- **Activity rows** keep their own look (`.ev`), which this spec does not define.
+- Section 7, the proposed behaviour. Everything in sections 1 to 5 is applied.
 
 | Today | Change to |
 | --- | --- |

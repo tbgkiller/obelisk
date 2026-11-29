@@ -38,6 +38,11 @@ steps back to an outline whenever the pending panel is showing its Apply now.
 The relay's standalone status page follows the same language. A map that is not
 answering now shows a dash for its player count rather than the last number read.
 
+The Activity feed is a ruled list. Each row says what kind it is in a word with a shaped
+mark - Done, Broken, Refused, Unknown - where it used to print Discord's emoji and lean
+on the colour of a left edge. The verdict still comes from the one icon table the
+channel reads.
+
 ### The settings engine
 
 Every setting is declared once with a label, help text, type, range and target. The admin

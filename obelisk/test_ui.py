@@ -1354,6 +1354,57 @@ check("and the feed carries detail the channel deliberately leaves out",
 check("while the channel says where the rest is",
       "Activity page" in _ann.format_for_discord(_item))
 
+# ---- a row says what kind it is in a word, not an emoji and not a colour
+#
+# The feed printed Discord's icons. docs/DESIGN.md keeps emoji out of the UI and wants
+# the kind said in a word, with the same shaped mark the map table uses. The verdict
+# still comes from announce.ICONS - one dict, read by both surfaces - so this page and
+# the channel cannot come to disagree about whether something worked.
+def _ev(event, level="info"):
+    return ui.event_rows([{"id": 1, "event": event, "text": "t", "fields": "",
+                           "level": level, "at": 0, "detail": ""}])
+
+
+for _event, _level, _cls, _word in (
+        ("cluster.stop.done", "info", "ev good", "Done"),
+        ("backup.failed", "error", "ev err", "Broken"),
+        ("ark.apply_refused", "warning", "ev held", "Refused"),
+        ("cloud.push_unconfigured", "warning", "ev held", "Not set up"),
+        ("bans.ban_partial", "warning", "ev held", "Partly done"),
+        ("relay.relaunch_waiting", "warning", "ev held", "Waiting"),
+        ("relay.restarting", "warning", "ev held", "Warning"),
+        ("world.unchecked", "warning", "ev unk", "Unknown"),
+        ("ark.apply_start", "info", "ev", "Started"),
+        ("ark.phase", "info", "ev", "Working")):
+    check("%s reads as %r" % (_event, _word),
+          ui.event_kind(_event, _level) == (_cls, _word)
+          and ('<div class="%s">' % _cls) in _ev(_event, _level)
+          and ("<span class=evkind>%s</span>" % _word) in _ev(_event, _level),
+          (ui.event_kind(_event, _level), _ev(_event, _level)[:200]))
+check("a plain note carries no word: nothing to flag needs no label",
+      ui.event_kind("settings.note") == ("ev", "") and "evkind" not in _ev("settings.note"),
+      _ev("settings.note"))
+check("an error nobody has classified is still drawn as one",
+      ui.event_kind("something.new", "error") == ("ev err", "Broken"),
+      ui.event_kind("something.new", "error"))
+check("and a warning nobody has classified is not drawn as news",
+      ui.event_kind("something.new", "warning") == ("ev held", "Warning"),
+      ui.event_kind("something.new", "warning"))
+_all_rows = "".join(_ev("x." + _t, "info") for _t in _ann.ICONS)
+check("no icon from the channel is printed in the feed",
+      not [i for i in set(_ann.ICONS.values()) if i in _all_rows],
+      [i for i in set(_ann.ICONS.values()) if i in _all_rows])
+check("while the channel still gets its icon",
+      _ann.format_for_discord({"event": "backup.failed", "text": "t", "fields": "",
+                               "detail": ""}).startswith(_ann.ICONS["failed"]),
+      _ann.format_for_discord({"event": "backup.failed", "text": "t", "fields": "",
+                               "detail": ""}))
+check("every kind of row that has a word also has a mark of its own shape",
+      all((".ev.%s .evkind::before{" % c) in ui.CSS for c in ("good", "err", "held", "unk")),
+      "a row kind has no mark")
+check("a row is not drawn with the message box's rules by accident",
+      "ev warn" not in _all_rows + _ev("a.refused", "warning"),
+      "a feed row still carries the .warn class")
 check("an error is styled as one rather than reading like news",
       "ev err" in ui.event_rows([{"id": 1, "event": "x.failed", "text": "t",
                                   "fields": "", "level": "error", "at": 0,
@@ -1384,6 +1435,9 @@ check("a job with no total gets no invented bar - the backup lesson, again",
 check("a feed with only a running job still renders rather than saying nothing happened",
       "Prime in progress" in ui.render_events(
           [], jobs={"Prime": {"state": "running", "step": "downloading"}}))
+check("something in progress is neutral, bar included",
+      "<span class=evkind>Working</span>" in _bz
+      and ".evbar div{height:100%;background:var(--ink-muted)" in ui.CSS, _bz)
 
 
 # ---- the dashboard: the same facts as the channel, as a picture

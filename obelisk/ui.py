@@ -239,20 +239,33 @@ td.points button{margin:0 6px 6px 0}
 .chip.bad{border-color:var(--broken-border);color:var(--broken)}
 .chip.new{border-color:var(--refused-border);color:var(--refused)}
 .chip.unk{border-color:var(--unknown-border);color:var(--unknown)}
-.ev{border-left:3px solid var(--border);background:var(--surface-raised);border-radius:0 var(--radius-md) var(--radius-md) 0;padding:8px 12px;margin:0 0 8px}
-.ev.err{border-left-color:var(--broken-border);background:var(--broken-bg)}
-.ev.warn{border-left-color:var(--refused-border)}
-.ev.busy{border-left-color:var(--border-control);background:var(--surface-raised)}
-.evhead{display:flex;gap:8px;align-items:baseline;flex-wrap:wrap}
-.evtime{color:var(--ink-faint);font-size:11px;font-variant-numeric:tabular-nums}
-.evicon{font-size:12px}
-.evname{color:var(--ink-muted);font-size:11px}
+/* Activity rows: a ruled list, not a stack of cards. Each row says when, what kind,
+   and which event; the sentence is underneath. The kind is a word with the same shaped
+   mark the map table uses - circle done, square broken, diamond held, hollow circle
+   unknown - so a failure in a long feed is found by its shape and its word, and the
+   colour only repeats it. A plain note has no word at all. */
+.ev{border-top:1px solid var(--border);padding:8px 12px}
+.ev:first-child{border-top:0}
+.ev.err{background:var(--broken-bg)}
+.evhead{display:flex;gap:10px;align-items:baseline;flex-wrap:wrap}
+.evtime{color:var(--ink-faint);font:12px var(--mono)}
+.evkind{font:600 13px/1.4 var(--mono);color:var(--ink-muted);white-space:nowrap}
+.ev.good .evkind{color:var(--ok)}
+.ev.err .evkind{color:var(--broken)}
+.ev.held .evkind{color:var(--refused)}
+.ev.unk .evkind{color:var(--unknown)}
+:is(.ev.good,.ev.err,.ev.held,.ev.unk) .evkind::before{content:"";display:inline-block;box-sizing:border-box;width:8px;height:8px;margin-right:7px;background:currentColor}
+.ev.good .evkind::before{border-radius:50%}
+.ev.err .evkind::before{border-radius:1px}
+.ev.held .evkind::before{border-radius:1px;transform:rotate(45deg)}
+.ev.unk .evkind::before{background:none;border:2px solid currentColor;border-radius:50%}
+.evname{color:var(--ink-muted);font-size:11px;background:none;padding:0;margin-left:auto}
 .evtext{margin-top:2px}
 .evfields{margin-top:4px;color:var(--ink-muted);font-size:12px;word-break:break-all}
 .ev details{margin-top:6px}
 .ev summary{color:var(--ink-muted);font-size:12px;cursor:pointer}
 .evbar{background:var(--border);border-radius:var(--radius-sm);height:6px;overflow:hidden;margin-top:7px;max-width:320px}
-.evbar div{height:100%;background:var(--ok-border);transition:width .5s}
+.evbar div{height:100%;background:var(--ink-muted);transition:width .5s}
 .ev pre{background:var(--surface-sunk);border:1px solid var(--border);border-radius:var(--radius-sm);padding:8px 10px;
   margin:6px 0 0;overflow-x:auto;font-size:12px;white-space:pre-wrap;word-break:break-word}
 /* What the server said, shown as it said it. Wrapped rather than scrolled sideways:
@@ -1436,13 +1449,13 @@ def event_rows(items, limit=None, compact=False):
     for item in (items[:limit] if limit else items):
         level = item.get("level") or "info"
         when = time.strftime("%d %b %H:%M:%S", time.localtime(item.get("at") or 0))
-        icon = _EVENT_ICONS.get(item.get("event", "").rsplit(".", 1)[-1], "•")
-        cls = "ev err" if level == "error" else ("ev warn" if level == "warning" else "ev")
+        cls, word = event_kind(item.get("event", ""), level)
+        kind = '<span class=evkind>%s</span> ' % _e(word) if word else ""
         body = ('<div class="%s"><div class=evhead>'
-                '<span class=evtime>%s</span> <span class=evicon>%s</span> '
+                '<span class=evtime>%s</span> %s'
                 '<code class=evname>%s</code></div>'
                 '<div class=evtext>%s</div>'
-                % (cls, _e(when), icon, _e(item.get("event")), _e(item.get("text"))))
+                % (cls, _e(when), kind, _e(item.get("event")), _e(item.get("text"))))
         if item.get("fields"):
             body += '<div class=evfields><code>%s</code></div>' % _e(item["fields"])
         if item.get("detail"):
@@ -1475,15 +1488,54 @@ def running_rows(jobs):
         if percent is not None:
             bar = ('<div class=evbar><div style="width:%s%%"></div></div>'
                    % _e(min(100, max(0, percent))))
-        out += ('<div class="ev busy"><div class=evhead><span class=evicon>…</span> '
+        out += ('<div class="ev busy"><div class=evhead><span class=evkind>Working</span> '
                 '<code class=evname>%s in progress</code></div>'
                 '<div class=evtext>%s</div>%s</div>' % (_e(name), _e(step), bar))
     return out
 
 
-# The feed's icons are the channel's icons. Kept as a name here because the renderer
-# reads it, but there is one dict and it lives with the announcements.
+# The feed's kinds are the channel's icons. There is one dict and it lives with the
+# announcements; Discord prints the icon, and this page prints the word the icon stands
+# for, because docs/DESIGN.md keeps emoji out of the UI and wants the kind said in a
+# word. Each icon is a verdict somebody already reached about that event, so reading it
+# is how the two surfaces stay in agreement about what happened.
 from .announce import ICONS as _EVENT_ICONS
+
+# icon -> (row class, word). No word for a plain note: a row with nothing to flag does
+# not need a label saying so.
+_ICON_KIND = {"\u2705": ("ev good", "Done"), "\u274c": ("ev err", "Broken"),
+              "\u26a0": ("ev held", "Warning"), "\u25b6": ("ev", "Started"),
+              "\u2026": ("ev", "Working"), "\u2b06": ("ev", "Update"),
+              "\u25a0": ("ev", "Stopped")}
+# The amber icon covers several different things, and the word should say which. The
+# three in _UNPROVED are the ones whose own notes say "nothing is known to be wrong -
+# it is the looking that failed", which is what violet means.
+_UNPROVED = {"unchecked", "world_unreachable", "shutdown_unproved"}
+_WAITING = {"deferred", "relaunch_waiting", "not_ready", "watch_standing_by"}
+
+
+def event_kind(event, level="info"):
+    """The row class and the word for one announced event."""
+    tail = (event or "").rsplit(".", 1)[-1]
+    cls, word = _ICON_KIND.get(_EVENT_ICONS.get(tail, ""), ("ev", ""))
+    if cls == "ev held":
+        if tail in _UNPROVED:
+            return "ev unk", "Unknown"
+        if tail.endswith("refused"):
+            word = "Refused"
+        elif tail.endswith("unconfigured") or tail == "channel_missing":
+            word = "Not set up"
+        elif tail.endswith("partial") or tail == "closed_partly":
+            word = "Partly done"
+        elif tail in _WAITING:
+            word = "Waiting"
+    # The level is the announcer's own say on how bad it is, and it wins over a tail
+    # nobody has classified: an error is never drawn as news.
+    if level == "error" and cls != "ev err":
+        return "ev err", "Broken"
+    if level == "warning" and cls == "ev":
+        return "ev held", "Warning"
+    return cls, word
 
 
 # Polls for events newer than the newest one on the page and prepends them, so an
@@ -3670,7 +3722,7 @@ BACKUP_PROGRESS = """
 <div id=bkwrap hidden>
   <div class=note><b class=kind>Working:</b> <strong id=bkphase>Backing up</strong> <span id=bkdetail></span></div>
   <div style="background:var(--border);border-radius:var(--radius-sm);height:10px;overflow:hidden;margin:8px 0">
-    <div id=bkbar style="height:100%;width:0;background:var(--ok-border);transition:width .4s"></div>
+    <div id=bkbar style="height:100%;width:0;background:var(--ink-muted);transition:width .4s"></div>
   </div>
 </div>
 <div id=bkresult></div>
