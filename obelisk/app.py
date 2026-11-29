@@ -21,7 +21,7 @@ from . import backup as backupctl
 from . import restore as restorectl
 from . import cloud as cloudctl
 from . import cluster as clusterctl
-from . import dockerctl, gamecfg, install, layout, ui
+from . import dockerctl, gamecfg, install, layout, ui, webpass
 from . import mods as modsctl
 from . import curseforge as cfctl
 from . import staging as stagingctl
@@ -103,16 +103,16 @@ def _relay_info():
 APPLY_LOCK = asyncio.Lock()
 
 COOKIE = "obelisk_session"
-# How long a browser stays signed in after it was last USED, not after it signed in.
+# Sign in once on a device and it stays signed in.
 #
 # This was 30 days counted from the sign-in, and never renewed. So an owner who opened
 # the UI every day was still thrown back to the code prompt on day 30, and one who came
 # back after a few weeks away found the same - with the code long gone from the log.
-# Every signed-in response now pushes the expiry out again (keep_signed_in, below), so
-# only a browser left unused for this long has to sign in again. A forgotten browser on
-# someone else's machine still ages out; `obelisk code --new` signs every browser out
-# at once when that cannot wait.
-COOKIE_DAYS = 180
+# Now every signed-in response pushes the expiry out again (keep_signed_in, below), to
+# the longest lifetime browsers accept: Chrome caps any cookie at 400 days. So a device
+# that opens the UI even once a year never sees the prompt again. `obelisk code --new`
+# signs every device out at once, for when one should not be signed in any more.
+COOKIE_DAYS = 400
 COOKIE_MAX_AGE = COOKIE_DAYS * 24 * 3600
 
 
@@ -149,13 +149,20 @@ def build_app(store, docker=None):
                     % (ui._e(msg), body))
         return web.Response(text=ui.page(title, body, nav_on), content_type="text/html")
 
+    # Wrong sign-in attempts, so a password cannot be guessed at full speed. One shared
+    # count rather than one per address: behind Unraid's bridge every browser can look
+    # like the same address anyway, and the only person signing in here is the owner.
+    _fails = []
+    FAIL_WINDOW, FAIL_LIMIT = 60.0, 10
+
     def _signin_page(error=""):
         # Once somebody has finished setup, a browser landing here is a returning owner
         # whose session ran out, not a new install. Greeting them with "First time?" and
         # sending them to the top of a log that no longer has the code in it is what
         # made an expired cookie feel like the instance had reset itself.
         if store.data.get("setup_done"):
-            return chrome(ui.render_setup(setup_needed=False, error=error),
+            return chrome(ui.render_setup(setup_needed=False, error=error,
+                                          has_password=webpass.is_set(store)),
                           "Sign in to Obelisk")
         return chrome(ui.render_setup(error=error), "Set up Obelisk")
 
@@ -167,10 +174,21 @@ def build_app(store, docker=None):
     async def setup_submit(request):
         form = await request.post()
         token = str(store.get("admin_token") or "")
-        if not token or str(form.get("code", "")).strip() != token:
+        now = time.time()
+        _fails[:] = [t for t in _fails if now - t < FAIL_WINDOW]
+        if len(_fails) >= FAIL_LIMIT:
+            return _signin_page(error="Too many wrong attempts. Wait a minute and try "
+                                      "again.")
+        typed = str(form.get("code", ""))
+        # The setup code always works, so a forgotten password is never a lockout. The
+        # password is compared as typed: spaces can be part of one. A pasted code is
+        # trimmed, because the console and log put line ends around it.
+        ok = bool(token) and (typed.strip() == token or webpass.matches(store, typed))
+        if not ok:
+            _fails.append(now)
             if store.data.get("setup_done"):
-                why = ("That code doesn't match. Run obelisk code in the Obelisk "
-                       "container's console to see the right one.")
+                why = ("That doesn't match your password or the setup code. The steps "
+                       "below show how to get the code.")
             else:
                 why = "That code doesn't match. It is printed in the container log at startup."
             return _signin_page(error=why)
@@ -202,7 +220,7 @@ def build_app(store, docker=None):
             set_session_cookie(resp, str(store.get("admin_token")))
         return resp
 
-    def _settings_body(problem="", refusal=""):
+    def _settings_body(problem="", refusal="", signin_msg="", signin_refusal=""):
         """The settings page, with the mod list editor under it.
 
         The editor is the same one the Data page used to draw. It moved rather than
@@ -210,7 +228,9 @@ def build_app(store, docker=None):
         writer this value has always had, whatever page the boxes were on.
         """
         return ui.render_settings(
-            store, mods=_mods_section(problem=problem, refusal=refusal))
+            store, mods=_mods_section(problem=problem, refusal=refusal),
+            signin=ui.render_signin_settings(
+                webpass.is_set(store), message=signin_msg, refusal=signin_refusal))
 
     async def admin(request):
         if not authed(request):
@@ -219,9 +239,50 @@ def build_app(store, docker=None):
         # parked in the one-shot slot, collected once by the render that follows.
         token = str((getattr(request, "query", None) or {}).get("said") or "")
         said = _said.pop(token, None) if token else None
-        refusal = (said or {}).get("refusal", "") if (
-            said or {}).get("where") == "mods" else ""
-        return chrome(_settings_body(refusal=refusal), "Obelisk settings", "/admin")
+        where = (said or {}).get("where")
+        refusal = (said or {}).get("refusal", "") if where == "mods" else ""
+        signin_msg = (said or {}).get("message", "") if where == "signin" else ""
+        signin_refusal = (said or {}).get("refusal", "") if where == "signin" else ""
+        return chrome(_settings_body(refusal=refusal, signin_msg=signin_msg,
+                                     signin_refusal=signin_refusal),
+                      "Obelisk settings", "/admin")
+
+    async def password_post(request):
+        """Set, change or remove the sign-in password. The setup code is untouched."""
+        if not authed(request):
+            raise web.HTTPFound("/setup")
+        form = await request.post()
+        if form.get("clear"):
+            if not webpass.is_set(store):
+                tok = _say_next(where="signin",
+                                refusal="There is no password to remove. Nothing changed.")
+                announce.say("signin.password_refused",
+                             "Remove password refused: none was set.", level="warning")
+                raise web.HTTPFound("/admin?said=%s#signin" % tok)
+            store.data.pop(webpass.KEY, None)
+            store.save()
+            announce.say("signin.password_removed",
+                         "The web UI password was removed. Sign in with the setup code "
+                         "from now on.")
+            tok = _say_next(where="signin",
+                            message="Password removed. The setup code still signs in.")
+            raise web.HTTPFound("/admin?said=%s#signin" % tok)
+        pw = str(form.get("password", ""))
+        why = webpass.problem(pw, str(form.get("confirm", "")))
+        if why:
+            announce.say("signin.password_refused",
+                         "Password not saved: %s" % why, level="warning")
+            tok = _say_next(where="signin", refusal="Password not saved. %s" % why)
+            raise web.HTTPFound("/admin?said=%s#signin" % tok)
+        had = webpass.is_set(store)
+        store.data[webpass.KEY] = webpass.make(pw)
+        store.save()
+        announce.say("signin.password_changed" if had else "signin.password_set",
+                     "The web UI password was %s." % ("changed" if had else "set"))
+        tok = _say_next(where="signin",
+                        message="Password saved. Use it to sign in on a new device. "
+                                "Devices already signed in stay signed in.")
+        raise web.HTTPFound("/admin?said=%s#signin" % tok)
 
     def _safe_back(raw):
         """Where to send the browser after a save. Never what the form asked for.
@@ -2915,6 +2976,7 @@ def build_app(store, docker=None):
     app.router.add_post("/setup", setup_submit)
     app.router.add_get("/admin", admin)
     app.router.add_post("/admin/save", save)
+    app.router.add_post("/admin/password", password_post)
     app.router.add_get("/admin/cluster", cluster_page)
     app.router.add_post("/admin/maps", cluster_maps)
     app.router.add_post("/admin/maps/catalogue", catalogue_edit)

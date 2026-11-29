@@ -1,0 +1,6 @@
+#!/bin/sh
+# Typing just `code` in the container's console prints the code for the web UI.
+# The same as `obelisk code`, under the name the sign-in page and the Unraid template
+# tell people to type. `code --new` rotates it, like `obelisk code --new`.
+export PYTHONPATH="/app${PYTHONPATH:+:$PYTHONPATH}"
+exec python -m obelisk code "$@"

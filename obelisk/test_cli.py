@@ -90,5 +90,25 @@ from . import cli as climod
 check("the CLI never reads the admin password",
       "admin_password" not in io.open(climod.__file__, encoding="utf-8").read())
 
+# ---- typing just `code` in the Unraid console prints it
+# The sign-in page and the Unraid template both say "type code". That only works if the
+# image puts a `code` command on PATH that runs this same command.
+_root = os.path.dirname(os.path.dirname(os.path.abspath(climod.__file__)))
+_shim = os.path.join(_root, "docker", "code")
+check("the image ships a `code` shim", os.path.isfile(_shim))
+_shim_text = io.open(_shim, encoding="utf-8").read() if os.path.isfile(_shim) else ""
+check("and it runs the code command", "-m obelisk code" in _shim_text, _shim_text)
+check("from anywhere the console opens, not only /app", "PYTHONPATH" in _shim_text)
+_df = io.open(os.path.join(_root, "docker", "Dockerfile"), encoding="utf-8").read()
+check("the Dockerfile puts it on PATH as `code`",
+      "COPY docker/code /usr/local/bin/code" in _df and "/usr/local/bin/code" in
+      _df.split("RUN chmod", 1)[-1], _df[-800:])
+from . import ui as _cliui                       # noqa: E402
+_tpl = io.open(os.path.join(_root, "docker", "unraid-template.xml"), encoding="utf-8").read()
+check("the Unraid template gives the same console steps",
+      "Console" in _tpl and "Type: code" in _tpl)
+check("and so does the landing page",
+      any("<code>code</code>" in st for st in _cliui.CODE_STEPS))
+
 print("\nFAILURES: %s" % fails if fails else "\nall cli tests passed")
 sys.exit(1 if fails else 0)

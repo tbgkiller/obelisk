@@ -622,8 +622,21 @@ check("the instruction comes before the input",
 check("it points at Unraid's Logs, not a terminal",
       "left-click" in setup and "Logs" in setup and "docker logs" not in setup)
 check("it says where in the log to look", "Setup code:" in setup)
-check("it says the address is there too", "address of this page" in setup)
-check("it explains how to get the code back", "restarting the container" in setup)
+check("it explains how to get the code back from the log too",
+      "Restarting the container" in setup)
+
+# The owner asked for the steps to the console command on the landing page itself:
+# numbered, in Unraid's words, before the box they end in.
+from .ui import CODE_STEPS, render_signin_settings
+for _page_name, _doc in (("setup", setup), ("sign-in", render_setup(setup_needed=False)),
+                         ("sign-in with a password", render_setup(
+                             setup_needed=False, has_password=True))):
+    check("the %s page lists the Docker console steps, in order" % _page_name,
+          _in_order(_doc, "<ol", "<b>Docker</b> tab", "<b>Console</b>",
+                    "<code>code</code>", "<b>Enter</b>", "</ol>", "name=code"),
+          _doc[:1500])
+    check("the %s page has every step" % _page_name,
+          all(st in _doc for st in CODE_STEPS))
 check("an error still renders above it",
       _in_order(render_setup(error="nope"), "nope", "First time?"))
 
@@ -633,7 +646,7 @@ check("a returning owner is not told it is their first time",
       "First time?" not in signin and "Welcome back" in signin)
 check("it says nothing has been reset", "Setup is already done" in signin)
 check("it points at Unraid's Console and the command that prints the code",
-      "Console" in signin and "obelisk code" in signin)
+      "Console" in signin and "<code>code</code>" in signin)
 check("it names the log line as the fallback", "Sign-in code:" in signin)
 check("it still posts the code to the same place",
       'action="/setup"' in signin and "name=code" in signin)
@@ -641,6 +654,34 @@ check("its error renders above it",
       _in_order(render_setup(setup_needed=False, error="nope"), "nope", "Welcome back"))
 check("the sign-in page balances its form tags",
       signin.count("<form") == signin.count("</form>"))
+check("without a password it asks for the setup code and suggests choosing one",
+      "Setup code</label>" in signin and "choose a password under Settings" in signin)
+_withpw = render_setup(setup_needed=False, has_password=True)
+check("with a password set it asks for the password first",
+      "Sign in with your password" in _withpw
+      and "Password or setup code</label>" in _withpw)
+check("and says the code still works if it is forgotten",
+      "Forgot the password? The setup code works here too" in _withpw)
+check("every sign-in page says the device stays signed in",
+      "this device stays signed in" in signin and "this device stays signed in" in _withpw)
+
+# ---- the Settings section that chooses the password
+_ss = render_signin_settings(False)
+check("with no password it offers to set one",
+      'action="/admin/password"' in _ss and "Set password" in _ss
+      and "Remove password" not in _ss)
+check("it asks for the password twice", 'name=password' in _ss and 'name=confirm' in _ss)
+_ss2 = render_signin_settings(True, message="Password saved.")
+check("with one set it offers change and remove",
+      "Change password" in _ss2 and "Remove password" in _ss2)
+check("a result is shown in the section", "Password saved." in _ss2)
+check("a refusal is shown with its reason",
+      "too short" in render_signin_settings(False, refusal="too short"))
+check("the section balances its form tags", _ss2.count("<form") == _ss2.count("</form>"))
+from .settings import Store as _SStore           # noqa: E402
+_sp = render_settings(_SStore("/nonexistent/settings.json"), signin=_ss)
+check("the settings page carries the section and an index entry to it",
+      "id=signin" in _sp and 'href="#signin"' in _sp)
 
 
 from . import ui as _uicon                       # noqa: E402

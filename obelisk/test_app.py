@@ -116,7 +116,10 @@ async def run():
     _c = r.cookies[COOKIE]
     check("the session cookie has a real lifetime, not browser-session",
           int(_c["max-age"]) == COOKIE_DAYS * 24 * 3600, dict(_c))
-    check("it is months, not a day", COOKIE_DAYS >= 90, COOKIE_DAYS)
+    # The owner asked for a device to stay signed in after one sign-in. 400 days is the
+    # most any browser keeps a cookie, and it is renewed on every visit.
+    check("a device stays signed in for the longest time browsers allow",
+          COOKIE_DAYS == 400, COOKIE_DAYS)
     check("and it stays httponly and same-site",
           _c["httponly"] and _c["samesite"].lower() == "lax", dict(_c))
     check("setup is now marked finished, so the code stops printing on boot",
@@ -153,17 +156,108 @@ async def run():
     check("after setup it reads as a sign-in, not a first-time setup",
           "Welcome back" in _sb and "First time?" not in _sb, _sb[:2000])
     check("and says setup is not being repeated", "Setup is already done" in _sb)
-    check("and says how to read the code without the log", "obelisk code" in _sb
+    check("and says how to read the code without the log", "<code>code</code>" in _sb
           and "Console" in _sb)
     r = await _stranger.post("/setup", data={"code": "nope"}, allow_redirects=False)
     _sb = await r.text()
     check("a wrong code on the sign-in page stays on the sign-in page",
-          "Welcome back" in _sb and "match" in _sb and "obelisk code" in _sb)
+          "Welcome back" in _sb and "match" in _sb and "<code>code</code>" in _sb)
     r = await _stranger.post("/setup", data={"code": " %s\n" % store.get("admin_token")},
                              allow_redirects=False)
     check("a pasted code with stray whitespace still signs in",
           r.status == 302 and COOKIE in r.cookies, r.status)
     await _stranger.close()
+
+    # ---- a password the owner chooses signs in on a new device, instead of the code
+    from . import announce as _pwann
+    from . import webpass as _wp
+    while _pwann.pop_all(limit=100):
+        pass
+
+    def _events():
+        return [i["event"] for i in _pwann.pop_all(limit=100)]
+
+    r = await client.post("/admin/password", data={"password": "short", "confirm": "short"},
+                          allow_redirects=False)
+    check("a too-short password is refused", r.status == 302
+          and not _wp.is_set(store), (r.status, store.data.get(_wp.KEY)))
+    _pb = await (await client.get(r.headers["Location"])).text()
+    check("and the Settings page says why", "at least 8 characters" in _pb, _pb[-3000:])
+    check("and so does the Activity feed", "signin.password_refused" in _events())
+    r = await client.post("/admin/password",
+                          data={"password": "correct horse", "confirm": "correct hors"},
+                          allow_redirects=False)
+    _pb = await (await client.get(r.headers["Location"])).text()
+    check("two different passwords are refused with a reason",
+          not _wp.is_set(store) and "match" in _pb and "Password not saved" in _pb)
+    _events()
+    r = await client.post("/admin/password",
+                          data={"password": "correct horse", "confirm": "correct horse"},
+                          allow_redirects=False)
+    check("a good password is saved", _wp.is_set(store))
+    check("only as a hash, never as typed",
+          "correct horse" not in str(store.data.get(_wp.KEY))
+          and "correct horse" not in open(store.path).read())
+    check("and it is in the Activity feed", "signin.password_set" in _events())
+    _pb = await (await client.get(r.headers["Location"])).text()
+    check("the page confirms it", "Password saved" in _pb)
+    check("and the device that set it is still signed in",
+          (await client.get("/admin", allow_redirects=False)).status == 200)
+
+    _dev = TestClient(TestServer(build_app(store, docker=DOCKER_UP)))
+    await _dev.start_server()
+    _sb = await (await _dev.get("/setup")).text()
+    check("a new device is asked for the password", "Sign in with your password" in _sb)
+    r = await _dev.post("/setup", data={"code": "correct horse"}, allow_redirects=False)
+    check("the password signs a new device in", r.status == 302 and COOKIE in r.cookies,
+          r.status)
+    check("for the full lifetime",
+          int(r.cookies[COOKIE]["max-age"]) == COOKIE_DAYS * 24 * 3600)
+    check("and that device can open the UI",
+          (await _dev.get("/admin", allow_redirects=False)).status == 200)
+    await _dev.close()
+
+    _dev = TestClient(TestServer(build_app(store, docker=DOCKER_UP)))
+    await _dev.start_server()
+    r = await _dev.post("/setup", data={"code": store.get("admin_token")},
+                        allow_redirects=False)
+    check("the setup code still works with a password set, so forgetting it is no lockout",
+          r.status == 302 and COOKIE in r.cookies)
+    await _dev.close()
+    _dev = TestClient(TestServer(build_app(store, docker=DOCKER_UP)))
+    await _dev.start_server()
+    r = await _dev.post("/setup", data={"code": "correct horse "}, allow_redirects=False)
+    check("a password is compared exactly as typed", COOKIE not in r.cookies)
+    await _dev.close()
+
+    # Guessing is slowed down: after ten wrong tries in a minute, even the right answer
+    # waits.
+    _dev = TestClient(TestServer(build_app(store, docker=DOCKER_UP)))
+    await _dev.start_server()
+    for _i in range(10):
+        await _dev.post("/setup", data={"code": "guess%d" % _i}, allow_redirects=False)
+    r = await _dev.post("/setup", data={"code": "correct horse"}, allow_redirects=False)
+    check("too many wrong tries pause sign-in, and say so",
+          COOKIE not in r.cookies and "Too many wrong attempts" in await r.text())
+    await _dev.close()
+
+    r = await client.post("/admin/password", data={"clear": "1"}, allow_redirects=False)
+    check("the password can be removed", not _wp.is_set(store))
+    check("removing it is in the Activity feed", "signin.password_removed" in _events())
+    r = await client.post("/admin/password", data={"clear": "1"}, allow_redirects=False)
+    _pb = await (await client.get(r.headers["Location"])).text()
+    check("removing one that is not there says so",
+          "no password to remove" in _pb and "signin.password_refused" in _events())
+    _dev = TestClient(TestServer(build_app(store, docker=DOCKER_UP)))
+    await _dev.start_server()
+    r = await _dev.post("/admin/password", data={"password": "xxxxxxxxxx",
+                                                 "confirm": "xxxxxxxxxx"},
+                        allow_redirects=False)
+    check("a signed-out browser cannot set the password",
+          r.status == 302 and r.headers.get("Location") == "/setup"
+          and not _wp.is_set(store))
+    await _dev.close()
+
     check("banner follows onto other pages", "Docker not connected" in body)
     check("timezone renders as a picker",
           '<select name="timezone"' in body and "Europe/London" in body)

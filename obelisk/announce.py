@@ -320,6 +320,9 @@ ICONS = {
     "failing": "❌", "admin_unreachable": "❌",
     # A button that did not go ahead. Amber: nothing was touched.
     "apply_refused": "⚠", "prime_refused": "⚠",
+    # The web UI sign-in password: chosen, changed, removed, or not saved and why.
+    "password_set": "✅", "password_changed": "✅", "password_removed": "✅",
+    "password_refused": "⚠",
     # Maps still starting, one message edited in place until they all serve.
     "boot": "…",
     # A path handed to the game server's user before an apply. Quiet: it is a repair

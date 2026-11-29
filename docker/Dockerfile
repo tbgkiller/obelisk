@@ -32,7 +32,10 @@ COPY obelisk/ /app/obelisk/
 # which is how somebody gets back into a UI they are locked out of. Documented as
 # `docker exec <container> obelisk code`, so it has to be on PATH under that name.
 COPY docker/obelisk /usr/local/bin/obelisk
-RUN chmod +x /usr/local/bin/obelisk
+# And `code` on its own: what the sign-in page and the Unraid template say to type in
+# the container's Console. One word is the easiest thing to get right in a terminal.
+COPY docker/code /usr/local/bin/code
+RUN chmod +x /usr/local/bin/obelisk /usr/local/bin/code
 
 ENV PYTHONUNBUFFERED=1 OBELISK_DATA=/data
 VOLUME ["/data"]

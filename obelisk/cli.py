@@ -26,6 +26,7 @@ USAGE = """obelisk - the bits that need a shell
 
   obelisk code           show the setup code for the web UI
   obelisk code --new     replace it with a new one (logs out every browser)
+  code                   the same as `obelisk code`, for the Unraid console
 
 The setup code opens the web UI. It is not the admin/RCON password, which is the
 in-game one - see docs/LOCKOUT.md.

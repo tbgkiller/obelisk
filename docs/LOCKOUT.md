@@ -115,20 +115,28 @@ nobody chose.
 
 Giving the cookie a lifetime fixed "closed the browser, lost the session", but the
 lifetime ran from the sign-in and nothing renewed it. So the code prompt still came back
-30 days after signing in, however often the UI was used, and sooner than that after a
-few weeks away it felt like the instance had reset. It had not, but the page said
-"First time? Grab your one-time setup code from the container log", and the log no
-longer had the code: the banner stops once setup is finished.
+30 days after signing in, however often the UI was used. The page then said "First
+time? Grab your one-time setup code from the container log", and the log no longer had
+the code: the banner stops once setup is finished.
 
-Now:
+What the owner asked for instead: sign in once on a device and stay signed in, or sign
+in with a password of their own, and when the code is needed, get it by typing one word
+in the Docker console. So:
 
-- **Every signed-in response renews the cookie** (`keep_signed_in` in `app.py`), and the
-  lifetime is 180 days since the browser was last used. `obelisk code --new` still signs
-  every browser out at once.
-- **After setup, `/setup` is a sign-in page**, not a first-run page. It says setup is
-  already done and points at the quickest place to read the code: in Unraid, Docker tab,
-  left-click the Obelisk icon, **Console**, then type `obelisk code`.
-- **Every boot logs one short `Sign-in code:` line** once the web UI is listening, so
-  restarting the Obelisk container puts a fresh copy at the bottom of the log instead of
-  somewhere above a day of noise. Anyone who can read that log can already run
-  `obelisk code`, so this shows nothing new.
+- **A device stays signed in.** Every signed-in response renews the cookie
+  (`keep_signed_in` in `app.py`) to 400 days, the most browsers allow. A device that
+  opens the UI once a year never sees the prompt again. `obelisk code --new` signs every
+  device out at once.
+- **A password you choose.** Settings, Sign-in section. It signs in a new device instead
+  of the code. Only a salted scrypt hash is kept (`webpass.py`, `ui_password` in
+  settings.json), because that file travels in backups and people reuse passwords. The
+  setup code keeps working beside it, so a forgotten password is never a lockout. Ten
+  wrong tries in a minute pause sign-in for the rest of that minute.
+- **Type `code` in the console.** The image puts a `code` command on PATH (the same as
+  `obelisk code`). The landing page, the sign-in page and the Unraid template all give
+  the same numbered steps: Docker tab, left-click Obelisk, Console, type `code`, Enter.
+- **After setup, `/setup` is a sign-in page**, not a first-run page, and says nothing has
+  been reset.
+- **Every boot logs one short `Sign-in code:` line** once the web UI is listening, so a
+  restart puts a fresh copy at the bottom of the log. Anyone who can read that log can
+  already run `code`, so this shows nothing new.
