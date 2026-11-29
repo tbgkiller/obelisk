@@ -110,3 +110,33 @@ than by widening the blast radius.
 The cookie should carry an explicit lifetime rather than defaulting to "until the browser
 closes", so that "stay logged in" is a decision somebody made rather than a default
 nobody chose.
+
+## Signed out after a few weeks away (fixed)
+
+Giving the cookie a lifetime fixed "closed the browser, lost the session", but the
+lifetime ran from the sign-in and nothing renewed it. So the code prompt still came back
+30 days after signing in, however often the UI was used. The page then said "First
+time? Grab your one-time setup code from the container log", and the log no longer had
+the code: the banner stops once setup is finished.
+
+What the owner asked for instead: sign in once on a device and stay signed in, or sign
+in with a password of their own, and when the code is needed, get it by typing one word
+in the Docker console. So:
+
+- **A device stays signed in.** Every signed-in response renews the cookie
+  (`keep_signed_in` in `app.py`) to 400 days, the most browsers allow. A device that
+  opens the UI once a year never sees the prompt again. `obelisk code --new` signs every
+  device out at once.
+- **A password you choose.** Settings, Sign-in section. It signs in a new device instead
+  of the code. Only a salted scrypt hash is kept (`webpass.py`, `ui_password` in
+  settings.json), because that file travels in backups and people reuse passwords. The
+  setup code keeps working beside it, so a forgotten password is never a lockout. Ten
+  wrong tries in a minute pause sign-in for the rest of that minute.
+- **Type `code` in the console.** The image puts a `code` command on PATH (the same as
+  `obelisk code`). The landing page, the sign-in page and the Unraid template all give
+  the same numbered steps: Docker tab, left-click Obelisk, Console, type `code`, Enter.
+- **After setup, `/setup` is a sign-in page**, not a first-run page, and says nothing has
+  been reset.
+- **Every boot logs one short `Sign-in code:` line** once the web UI is listening, so a
+  restart puts a fresh copy at the bottom of the log. Anyone who can read that log can
+  already run `code`, so this shows nothing new.

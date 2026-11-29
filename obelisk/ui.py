@@ -1495,7 +1495,7 @@ def render_data_settings(store, keys, back, queued=None, legend="", anchor=""):
             % ((" id=%s" % _e(anchor)) if anchor else "", _e(legend), form))
 
 
-def render_settings(store, mods=""):
+def render_settings(store, mods="", signin=""):
     """The settings page: 194 of them, so finding one has to be a first-class job.
 
     A flat list was fine at 52. At 194 it is 75 KB of scrolling, and the answer to
@@ -1549,6 +1549,8 @@ def render_settings(store, mods=""):
     # and was true here until this slice. Without this line there is no route from the
     # page that says "a map can differ" to the page where that is done.
     index.append('<a href="#mods">Mods</a>')
+    if signin:
+        index.append('<a href="#signin">Sign-in</a>')
     blocks.append(
         '<fieldset id="g-per-map-moved"><legend>Per-map overrides</legend>'
         '<div class=help>Everything here is the cluster default. A map that needs to '
@@ -1583,10 +1585,12 @@ def render_settings(store, mods=""):
     # After the form, not inside it: the mod editor posts to its own routes, and a
     # form cannot be nested in another form. It gets an index entry of its own so it is
     # reachable the way every group here is.
-    return ('<form method=post action="/admin/save">%s%s%s%s</form>%s'
+    return ('<form method=post action="/admin/save">%s%s%s%s</form>%s%s'
             % (banner, toolbar, "".join(blocks), SETTINGS_JS,
                ('<section id=mods class=area><h2 class=areah>Mods</h2>%s</section>'
-                % mods) if mods else ""))
+                % mods) if mods else "",
+               ('<section id=signin class=area><h2 class=areah>Sign-in</h2>%s</section>'
+                % signin) if signin else ""))
 
 
 # The population poll runs once a minute, so anything much older than that is not a
@@ -3246,36 +3250,122 @@ def render_cluster(store, plan, status=None, roster=None, web_address="",
     return (moderation + form) if launched else (form + moderation)
 
 
-def render_setup(setup_needed=True, error=""):
-    """The first screen anyone sees, so the one thing they need comes first.
+# The same five steps wherever the code is asked for, so the landing page, the sign-in
+# page and the Unraid template never drift apart. Unraid's container Console is the
+# quickest route: it prints only the code, where the log buries it in a day of noise.
+CODE_STEPS = (
+    "In Unraid, open the <b>Docker</b> tab.",
+    "Left-click the <b>Obelisk</b> icon and choose <b>Console</b>. A black terminal "
+    "window opens.",
+    "Type <code>code</code> and press <b>Enter</b>.",
+    "It prints one line: that is the code. Select it and copy it (in the console, "
+    "selecting text copies it).",
+    "Paste it into the box on this page.",
+)
 
-    Where to find the code was previously a sentence under the input, phrased as a
-    command line. Someone installing from the Unraid template has a Log menu, not a
-    terminal, and the instruction is the whole content of this page - so it goes at the
-    top, in a box, in their words.
+
+def render_code_steps():
+    """How to get the code from Unraid's Docker console, as a numbered list."""
+    return ('<ol class=steps style="margin:6px 0 0;padding-left:22px">%s</ol>'
+            % "".join("<li>%s</li>" % step for step in CODE_STEPS))
+
+
+def render_setup(setup_needed=True, error="", has_password=False):
+    """The landing page for anyone not signed in: the code prompt, steps first.
+
+    Where to find the code used to be a sentence under the input, phrased as a command
+    line. Someone installing from the Unraid template has a Docker tab, not a terminal,
+    so the steps come first, numbered, in their words - and they go to the container's
+    Console, which prints only the code, rather than a log that can be enormous.
     """
     err = '<div class=problem>%s</div>' % _e(error) if error else ""
+    if not setup_needed:
+        return _render_signin(err, has_password)
     return ('%s'
-            '<div class=callout><strong>First time? Grab your one-time setup code from '
-            'the container log.</strong>'
-            '<div class=steps>In Unraid: <b>Docker</b> tab &rarr; left-click the '
-            '<b>Obelisk</b> icon &rarr; <b>Logs</b>. The code is near the top, beside '
-            '<code>Setup code:</code>, with the address of this page next to it. '
-            'Copy it and paste it below.</div></div>'
+            '<div class=callout><strong>First time? Get your one-time setup code from '
+            'the Docker console.</strong>%s</div>'
             '<fieldset><legend>Set up Obelisk</legend>'
             '<div class=f><label for=code>Setup code</label>'
             '<form method=post action="/setup"><input id=code type=password name=code '
-            'autocomplete=off autofocus placeholder="paste the code from the log"> '
+            'autocomplete=off autofocus placeholder="paste the code from the console"> '
             '<button type=submit>Continue</button></form>'
             '<div class=help><strong>This is not your in-game admin password.</strong> '
             'The setup code opens this web UI; the admin/RCON password is the one your '
             'servers use in game. They are different secrets and only the code opens '
-            'this page.<br>The code is never written into a file you have to edit. If '
-            'the log has scrolled past it, restarting the container prints it again '
-            'until setup is finished - or run '
-            '<code>docker exec &lt;container&gt; obelisk code</code>.'
+            'this page.<br>The code is also in the container log: left-click the '
+            '<b>Obelisk</b> icon, choose <b>Logs</b>, and look for <code>Setup code:</code>. '
+            'Restarting the container prints it again until setup is finished. From a '
+            'shell elsewhere: <code>docker exec &lt;container&gt; code</code>.<br>'
+            'Once you are in, you can choose your own password under Settings, and this '
+            'device stays signed in.'
             '</div></div></fieldset>'
-            % err)
+            % (err, render_code_steps()))
+
+
+def _render_signin(err, has_password=False):
+    """The same door, for somebody who has been through it before.
+
+    Setup is finished, so this is a new device or one whose cookie was cleared - not a
+    new install. If the owner chose a password it is the thing to type; the setup code
+    always works too, so a forgotten password is never a lockout.
+    """
+    if has_password:
+        head = ('<strong>Welcome back. Sign in with your password.</strong>'
+                '<div class=steps>Setup is already done and nothing has been reset. '
+                'Forgot the password? The setup code works here too. To get it:</div>')
+        label, ph = "Password or setup code", "your password"
+    else:
+        head = ('<strong>Welcome back. Obelisk needs its setup code once on this '
+                'device.</strong>'
+                '<div class=steps>Setup is already done and nothing has been reset. To '
+                'get the code:</div>')
+        label, ph = "Setup code", "paste the code from the console"
+    return ('%s'
+            '<div class=callout>%s%s</div>'
+            '<fieldset><legend>Sign in</legend>'
+            '<div class=f><label for=code>%s</label>'
+            '<form method=post action="/setup"><input id=code type=password name=code '
+            'autocomplete=off autofocus placeholder="%s"> '
+            '<button type=submit>Sign in</button></form>'
+            '<div class=help><strong>This is not your in-game admin password.</strong><br>'
+            'After signing in, this device stays signed in. %s'
+            'No console? Restart the Obelisk container and open its <b>Logs</b>: the '
+            'last lines of the start include <code>Sign-in code:</code>. From a shell '
+            'elsewhere: <code>docker exec &lt;container&gt; code</code>.'
+            '</div></div></fieldset>'
+            % (err, head, render_code_steps(), label, ph,
+               "" if has_password else
+               "To skip the code on new devices, choose a password under Settings. "))
+
+
+def render_signin_settings(has_password, message="", refusal=""):
+    """The Settings section that sets, changes or removes the sign-in password."""
+    note = ""
+    if refusal:
+        note = '<div class=problem>%s</div>' % _e(refusal)
+    elif message:
+        note = '<div class=ok>%s</div>' % _e(message)
+    state = ("A password is set. Signing in on a new device takes the password or the "
+             "setup code." if has_password else
+             "No password yet, so a new device needs the setup code from the Docker "
+             "console. Choose a password to sign in with that instead.")
+    remove = ('<form method=post action="/admin/password" style="margin-top:10px">'
+              '<input type=hidden name=clear value=1>'
+              '<button type=submit class=ghost>Remove password</button></form>'
+              if has_password else "")
+    return ('%s<div class=help>%s Devices that are already signed in stay signed in '
+            'either way. The setup code keeps working as the way back in if you forget '
+            'the password.</div>'
+            '<form method=post action="/admin/password">'
+            '<div class=f><label for=newpw>%s</label>'
+            '<input id=newpw type=password name=password autocomplete=new-password '
+            'minlength=8></div>'
+            '<div class=f><label for=newpw2>Type it again</label>'
+            '<input id=newpw2 type=password name=confirm autocomplete=new-password '
+            'minlength=8></div>'
+            '<button type=submit>%s</button></form>%s'
+            % (note, state, "New password" if has_password else "Password",
+               "Change password" if has_password else "Set password", remove))
 
 
 STATUS_STYLE = {"ok": ("ok", "installed"),

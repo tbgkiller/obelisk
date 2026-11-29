@@ -18,9 +18,17 @@
     other - so read the descriptions before picking where each goes. The last two are
     optional and can be left exactly as they come.
     Everything else - maps, mods, rates, Discord, wipe schedules, time zone - is set in
-    the web UI once it is running. After starting, check the container log for a
-    one-time setup code: left-click this container's icon and choose Logs. The code is
-    near the top, with the address of the setup page beside it.
+    the web UI once it is running.
+
+    Getting the setup code (the web page asks for it the first time):
+    1. In Unraid, open the Docker tab.
+    2. Left-click the Obelisk icon and choose Console. A terminal window opens.
+    3. Type: code   and press Enter.
+    4. It prints one line: that is the code. Select it to copy it.
+    5. Open the web UI and paste it in.
+    Once signed in, that device stays signed in. You can also choose your own password
+    under Settings, so a new device never needs the code. The code is in the container
+    log too, beside "Setup code:" on first start and "Sign-in code:" after that.
   </Overview>
   <Category>GameServers:</Category>
   <WebUI>http://[IP]:[PORT:8088]/</WebUI>

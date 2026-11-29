@@ -1,4 +1,6 @@
 #!/bin/sh
 # The shell-side commands, on PATH so the documented form works:
 #   docker exec <container> obelisk code
+# PYTHONPATH rather than relying on the working directory: a console can open anywhere.
+export PYTHONPATH="/app${PYTHONPATH:+:$PYTHONPATH}"
 exec python -m obelisk "$@"
