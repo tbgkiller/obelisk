@@ -140,14 +140,46 @@ def build_app(store, docker=None):
         token = str(store.get("admin_token") or "")
         return bool(token) and request.cookies.get(COOKIE) == token
 
-    def chrome(body, title, nav_on=""):
+    def chrome(body, title, nav_on="", signed_in=True):
         ok, msg = docker
         if not ok:
             body = ('<div class=problem><b class=kind>Broken.</b> <strong>Docker not connected.</strong> %s '
                     'Obelisk is running and you can finish setup, but it cannot create '
                     'or manage map containers until this is fixed.</div>%s'
                     % (ui._e(msg), body))
-        return web.Response(text=ui.page(title, body, nav_on), content_type="text/html")
+        # The tab count and the footer line are facts about the cluster, and the page
+        # somebody sees before signing in is not the place for them: anyone on the
+        # network can open that one.
+        if not signed_in:
+            return web.Response(text=ui.page(title, body, nav_on), content_type="text/html")
+        return web.Response(text=ui.page(title, body, nav_on, waiting=_waiting_count(),
+                                         foot=_foot()),
+                            content_type="text/html")
+
+    def _waiting_count():
+        """How many changes are waiting, for the count on the Cluster tab.
+
+        The same list the pending panel draws, counted - a staged build included. The
+        first version counted only queued settings, so with a build staged the tab said
+        nothing was waiting while the panel under it listed one change.
+        """
+        try:
+            rows, primed = _waiting()
+            return len(rows) + (1 if primed else 0)
+        except Exception as e:                       # noqa: BLE001 - never a blank page
+            log.warning("could not count the waiting changes: %s", e)
+            return 0
+
+    def _foot():
+        """The footer's line: the build, the background jobs, the last backup."""
+        try:
+            newest = max((b.get("mtime") or 0 for b in backupctl.listing(store)),
+                         default=0)
+            return ui.foot_line(VERSION_INFO.get("commit") or "",
+                                len(loopguard.failing()), newest or None)
+        except Exception as e:                       # noqa: BLE001 - never a blank page
+            log.warning("could not build the footer line: %s", e)
+            return ""
 
     # Wrong sign-in attempts, so a password cannot be guessed at full speed. One shared
     # count rather than one per address: behind Unraid's bridge every browser can look
@@ -163,8 +195,8 @@ def build_app(store, docker=None):
         if store.data.get("setup_done"):
             return chrome(ui.render_setup(setup_needed=False, error=error,
                                           has_password=webpass.is_set(store)),
-                          "Sign in to Obelisk")
-        return chrome(ui.render_setup(error=error), "Set up Obelisk")
+                          "Sign in to Obelisk", signed_in=False)
+        return chrome(ui.render_setup(error=error), "Set up Obelisk", signed_in=False)
 
     async def setup_page(request):
         if authed(request):
@@ -797,25 +829,34 @@ def build_app(store, docker=None):
                                   ("  [%s]" % r["map"]) if r["map"] else "")
             for r in pendingctl.rows(store))
 
+    def _waiting():
+        """What is waiting to be applied: (queued settings, staged build or None).
+
+        One function because two places say it - the pending panel and the count on
+        the Cluster tab - and they have to give the same answer.
+        """
+        ready = updatesctl.primed(store)
+        primed = None
+        # The same question the update panel asks and the apply refuses with, and
+        # it has to be asked here too. A primed record is not a change waiting: with
+        # staging set to always, the staging server rehearses the build already
+        # running as routine bookkeeping, and listing that as pending drew a row
+        # reading 25117056 -> 25117056 - an arrow from a build to itself - counted
+        # it in "1 change pending", and offered an enabled Apply. The engine refuses
+        # it, so nothing would have been restarted; the cost is an operator who
+        # commits to a restart, waits, and gets bounced by a page that had already
+        # said the opposite three inches lower down. One fact, two panels, one
+        # answer.
+        if ready and updatesctl.staged_worth_applying(
+                store, ark_root=_ark_root())[0]:
+            primed = dict(ready,
+                          running=(ARK_UPDATE.get("build") or {}).get("running"))
+        return pendingctl.rows(store), primed
+
     def _pending_panel(players=None):
         try:
-            ready = updatesctl.primed(store)
-            primed = None
-            # The same question the update panel asks and the apply refuses with, and
-            # it has to be asked here too. A primed record is not a change waiting: with
-            # staging set to always, the staging server rehearses the build already
-            # running as routine bookkeeping, and listing that as pending drew a row
-            # reading 25117056 -> 25117056 - an arrow from a build to itself - counted
-            # it in "1 change pending", and offered an enabled Apply. The engine refuses
-            # it, so nothing would have been restarted; the cost is an operator who
-            # commits to a restart, waits, and gets bounced by a page that had already
-            # said the opposite three inches lower down. One fact, two panels, one
-            # answer.
-            if ready and updatesctl.staged_worth_applying(
-                    store, ark_root=_ark_root())[0]:
-                primed = dict(ready,
-                              running=(ARK_UPDATE.get("build") or {}).get("running"))
-            return ui.render_pending(pendingctl.rows(store), job=ujob,
+            rows, primed = _waiting()
+            return ui.render_pending(rows, job=ujob,
                                      players=players, primed=primed)
         except Exception as e:                       # noqa: BLE001 - never a blank page
             log.warning("could not render pending changes: %s", e)

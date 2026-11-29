@@ -61,6 +61,7 @@ h1{font-size:26px;line-height:1.2;font-weight:700;margin:0 0 8px}
 nav{display:flex;gap:18px;flex-wrap:wrap;margin-bottom:22px}
 nav a{color:var(--ink-muted);text-decoration:none;font-size:13px;padding-bottom:9px;border-bottom:2px solid transparent}
 nav a.on{color:var(--ink);font-weight:600;border-bottom-color:var(--ink)}
+.cnt{font:700 11px/1.4 var(--mono);border:1px solid var(--border-control);border-radius:var(--radius-sm);padding:0 5px;margin-left:6px;color:var(--ink)}
 /* A section is a box with its title on a strip. The legend is floated so it stops
    sitting on the border the way a legend does, and takes the full width instead. */
 fieldset{background:var(--surface);border:1px solid var(--border);border-radius:var(--radius-md);padding:0 16px 14px;margin:0 0 10px;min-width:0;overflow-x:auto}
@@ -107,6 +108,8 @@ button.ghost,button.ghost:hover{background:none;color:var(--ink);padding:9px 6px
    outlined. Underlined text is the rest. Two filled buttons on one page is two answers to "what do I press". */
 button.second,button.second:hover{background:none;color:var(--ink);box-shadow:inset 0 0 0 1px var(--border-control)}
 button.second:hover{box-shadow:inset 0 0 0 1px var(--ink)}
+button.copy,button.copy:hover{background:none;color:var(--ink-soft);font:11px/1.5 var(--mono);padding:0 5px;
+  border-radius:var(--radius-sm);box-shadow:inset 0 0 0 1px var(--border-control)}
 button:disabled{opacity:.45;cursor:not-allowed}
 table{width:100%;border-collapse:separate;border-spacing:0;background:var(--surface);border:1px solid var(--border);border-radius:var(--radius-md);overflow:hidden}
 th{text-align:left;font:600 11px/1.4 var(--mono);text-transform:uppercase;letter-spacing:.7px;color:var(--ink);background:var(--surface-raised);padding:6px 12px;border-bottom:1px solid var(--border)}
@@ -292,6 +295,8 @@ form[data-busy] button{opacity:.45;cursor:progress}
 .toolbar input[type=search]{flex:1;min-width:240px;max-width:none}
 .chk{display:flex;gap:6px;align-items:center;font-weight:500;margin:0;white-space:nowrap}
 .hint{color:var(--ink-muted);font-size:12px}
+.unsaved{color:var(--ink);font-size:13px;font-weight:600}
+.footbad{color:var(--broken)}
 .index{display:flex;gap:6px;flex-wrap:wrap;margin:0 0 12px}
 .index a{color:var(--ink-soft);border:1px solid var(--border);border-radius:var(--radius-md);
   padding:2px 9px;font-size:12px;text-decoration:none}
@@ -339,7 +344,7 @@ def _e(v):
     return html.escape("" if v is None else str(v), quote=True)
 
 
-def page(title, body, nav_on=""):
+def page(title, body, nav_on="", waiting=0, foot=""):
     # Cluster is the front door. Status used to be the first tab and rendered the same
     # running-maps table this one does - the same function, the same data, two pages -
     # so it was two places to look for one answer and two places for that answer to
@@ -350,14 +355,48 @@ def page(title, body, nav_on=""):
     # page and the thing that wrote it on another.
     tabs = [("/admin/cluster", "Cluster"), ("/admin", "Settings"),
             ("/admin/data", "Data"), ("/admin/activity", "Activity")]
-    nav = "".join('<a href="%s"%s>%s</a>' % (h, ' class=on' if h == nav_on else "", _e(t))
+    # Changes waiting to be applied are a fact about the cluster, and the place they
+    # are made is a different tab from the place they are applied. The count rides on
+    # the Cluster tab so it is visible from Settings, where it was just raised.
+    count = ('<span class=cnt title="%d change%s waiting to be applied">%d</span>'
+             % (waiting, "" if waiting == 1 else "s", waiting)) if waiting else ""
+    nav = "".join('<a href="%s"%s>%s%s</a>'
+                  % (h, ' class=on' if h == nav_on else "", _e(t),
+                     count if h == "/admin/cluster" else "")
                   for h, t in tabs)
     return ("<!doctype html><html><head><meta charset=utf-8>"
             "<meta name=viewport content=\"width=device-width,initial-scale=1\">"
             "<title>%s</title><style>%s</style></head><body><div class=wrap>"
             "<header class=top><h1>%s</h1><nav>%s</nav></header>%s"
-            "<div class=foot>Obelisk</div></div>%s</body></html>"
-            % (_e(title), CSS, _e(title), nav, body, STICKY_JS))
+            "<div class=foot>Obelisk%s</div></div>%s</body></html>"
+            % (_e(title), CSS, _e(title), nav, body,
+               (" " + foot) if foot else "", STICKY_JS))
+
+
+def foot_line(commit="", failing=0, last_backup=None):
+    """What the footer says after the name: which build, whether the background jobs
+    are well, and when the last backup was taken.
+
+    Three things that are true on every page and were on none of them. `failing` is the
+    number of loops the loop guard is currently reporting, so "no background job is
+    failing" means none has reported, which is as much as anybody can know. `last_backup`
+    is an epoch, or None when there is no archive - and that is said, not left out,
+    because "no backup yet" is the line somebody most needs to read.
+
+    Returns finished markup: page() puts it in the footer as it is.
+    """
+    from .version import short
+    bits = []
+    if commit:
+        bits.append(_e(short(commit, 7)))
+    # The one part of the footer that can be bad news, and so the one part that is not
+    # left in the footer's grey.
+    bits.append("no background job is failing" if not failing else
+                "<b class=footbad>%d background job%s failing</b>"
+                % (failing, "" if failing == 1 else "s"))
+    bits.append("last backup %s" % time.strftime("%d %b %H:%M", time.localtime(last_backup))
+                if last_backup else "no backup yet")
+    return " \u00b7 ".join(bits)
 
 
 def _field(s, value, locked, pending_value=_UNSET):
@@ -374,6 +413,7 @@ def _field(s, value, locked, pending_value=_UNSET):
     # mean typing 250, saving, and being shown 70 again - which reads as the save having
     # failed. The badge below says the difference is deliberate and when it lands.
     waiting = not isinstance(pending_value, _Unset)
+    running = value
     if waiting:
         value = pending_value
     if t == "bool":
@@ -437,6 +477,17 @@ def _field(s, value, locked, pending_value=_UNSET):
     if changed:
         tags += ('<span class="tag chg" title="differs from the game default of %s">'
                  'changed</span>' % _e(_shown(s, s.get("default"))))
+    # Two facts that were only in a tooltip or nowhere at all. A field showing a
+    # value that is still waiting says what the servers are using in the meantime; a
+    # field that differs from the game's default says what that default is. Never for
+    # a secret: a password is not rendered back into the page, in a box or beside one.
+    if t != "password":
+        if waiting and str(_shown(s, running)) != str(_shown(s, value)):
+            help_txt += ('</div><div class=help>Running now: <code>%s</code>. This '
+                         'change is waiting to be applied.' % _e(_shown(s, running)))
+        if changed:
+            help_txt += ('</div><div class=help>The game default is <code>%s</code>.'
+                         % _e(_shown(s, s.get("default"))))
     hay = " ".join([s["label"], key, s.get("help", ""), s.get("group", "")]).lower()
     return ('<div class=f data-k="%s" data-hay="%s" data-changed="%s">'
             '<label for="%s">%s%s</label>%s<div class=help>%s</div></div>'
@@ -483,6 +534,20 @@ SETTINGS_JS = """
     });
   });
   // A hidden field still posts, so filtering never silently drops a value on save.
+  // Edits sit in the page until Save is pressed, and nothing said so: a field typed
+  // into and scrolled past looks exactly like a saved one. This counts the fields
+  // that differ from what the page loaded with and says the number beside Save.
+  var unsaved=document.getElementById("unsaved"), form=q.form||q.closest("form");
+  if(unsaved&&form){
+    var fields=[].filter.call(form.elements,function(e){return e.name&&e.type!=="hidden"&&e.type!=="submit"&&e.type!=="button"});
+    var val=function(e){return (e.type==="checkbox"||e.type==="radio")?String(e.checked):e.value};
+    fields.forEach(function(e){e.dataset.was=val(e)});
+    var tell=function(){
+      var n=fields.filter(function(e){return val(e)!==e.dataset.was}).length;
+      unsaved.textContent=n?(n+(n===1?" change":" changes")+" not saved"):"";
+    };
+    form.addEventListener("input",tell); form.addEventListener("change",tell);
+  }
 })();
 </script>
 """
@@ -1707,6 +1772,7 @@ def render_settings(store, mods="", signin=""):
         '(%d)</label>'
         '<button type=button class=ghost id=expandall>Expand all</button>'
         '<span class=hint id=qcount></span>'
+        '<span class=unsaved id=unsaved role=status></span>'
         '<button type=submit>Save changes</button>'
         '</div>'
         '<div class=index>%s</div>'
@@ -3425,8 +3491,43 @@ CODE_STEPS = (
 
 def render_code_steps():
     """How to get the code from Unraid's Docker console, as a numbered list."""
-    return ('<ol class=steps style="margin:6px 0 0;padding-left:22px">%s</ol>'
-            % "".join("<li>%s</li>" % step for step in CODE_STEPS))
+    return ('<ol class=steps style="margin:6px 0 0;padding-left:22px">%s</ol>%s'
+            % ("".join("<li>%s</li>" % step for step in CODE_STEPS), COPY_JS))
+
+
+# A copy button beside anything the steps say to type. Added by script so a page
+# without script simply has no button, rather than one that does nothing. The
+# clipboard API only exists on https or localhost and this UI is usually opened as
+# http://<lan address>, so it falls back to selecting the text and asking the browser
+# to copy it. The button says "copied" only once that has actually worked, and says
+# what to do instead when it has not.
+COPY_JS = """
+<script>
+(function(){
+  document.querySelectorAll('.steps code').forEach(function(c){
+    if (!/^[\\w .:-]+$/.test(c.textContent) || c.nextElementSibling&&c.nextElementSibling.className==='copy') return;
+    var b=document.createElement('button');
+    b.type='button'; b.className='copy'; b.textContent='copy';
+    b.addEventListener('click',function(){
+      var text=c.textContent, done=function(ok){
+        b.textContent=ok?'copied':'select it and copy by hand';
+        setTimeout(function(){b.textContent='copy'},2500);
+      };
+      var old=function(){
+        var r=document.createRange(); r.selectNodeContents(c);
+        var s=getSelection(); s.removeAllRanges(); s.addRange(r);
+        var ok=false; try{ok=document.execCommand('copy')}catch(e){}
+        done(ok);
+      };
+      if (navigator.clipboard&&window.isSecureContext)
+        navigator.clipboard.writeText(text).then(function(){done(true)},old);
+      else old();
+    });
+    c.after(' ',b);
+  });
+})();
+</script>
+"""
 
 
 def render_setup(setup_needed=True, error="", has_password=False):

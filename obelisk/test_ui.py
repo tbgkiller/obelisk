@@ -1845,6 +1845,95 @@ check("the main action colour is used by the button and nothing else",
       ui.CSS[_tokens_end:].count("var(--action)") == 1,
       ui.CSS[_tokens_end:].count("var(--action)"))
 
+# ---- the page shell says how many changes are waiting, and how the instance is
+#
+# Two of the things docs/DESIGN.md proposed that need nothing the app does not already
+# know: the number of queued changes, on the tab where they are applied, and a footer
+# line with the build, the background jobs and the last backup.
+_shell0 = ui.page("Settings", "", "/admin")
+_shell2 = ui.page("Settings", "", "/admin", waiting=2)
+_shell1 = ui.page("Settings", "", "/admin", waiting=1)
+check("with nothing waiting the Cluster tab is just its name",
+      '<a href="/admin/cluster">Cluster</a>' in _shell0 and "class=cnt" not in _shell0,
+      _from(_shell0, "<nav>")[:200])
+check("with changes waiting it carries the count",
+      '<a href="/admin/cluster">Cluster<span class=cnt title="2 changes waiting to be '
+      'applied">2</span></a>' in _shell2, _from(_shell2, "<nav>")[:260])
+check("one change is not called changes",
+      'title="1 change waiting to be applied">1</span>' in _shell1,
+      _from(_shell1, "<nav>")[:260])
+check("and no other tab gets it", _shell2.count("class=cnt") == 1, _shell2.count("class=cnt"))
+check("the footer is only the name unless it is handed a line",
+      "<div class=foot>Obelisk</div>" in _shell0, _shell0[-200:])
+_fl = ui.foot_line("302b1219abcdef", 0, 0.0 + 86400 * 20000)
+check("the footer line names the build", _fl.startswith("302b121 "), _fl)
+check("says the background jobs are well when none has reported",
+      "no background job is failing" in _fl and "footbad" not in _fl, _fl)
+check("and when the last backup was", "last backup " in _fl, _fl)
+check("a failing job is counted, and not left in the footer's grey",
+      "<b class=footbad>2 background jobs failing</b>" in ui.foot_line("", 2, None)
+      and ".footbad{color:var(--broken)}" in ui.CSS, ui.foot_line("", 2, None))
+check("one failing job is not called jobs",
+      "1 background job failing<" in ui.foot_line("", 1, None), ui.foot_line("", 1, None))
+check("no backup is said in as many words, not left out",
+      ui.foot_line("", 0, None).endswith("no backup yet"), ui.foot_line("", 0, None))
+check("the line reaches the page",
+      "<div class=foot>Obelisk %s</div>" % _fl in ui.page("x", "", foot=_fl),
+      ui.page("x", "", foot=_fl)[-300:])
+check("a build id is escaped on its way in",
+      "<" not in ui.foot_line("<b>x", 0, None).split(" ")[0], ui.foot_line("<b>x", 0, None))
+
+# ---- a settings row says what is running and what the default is
+#
+# A field showing a queued value said only "pending"; the value the servers were
+# still using was nowhere on the page. And the game's default for a changed field was
+# in a tooltip, which a phone does not have.
+_int_s = next(x for x in SETTINGS if x["type"] == "int")
+_wait_row = ui._field(_int_s, 30, False, pending_value=45)
+check("a field with a change waiting shows the value that was asked for",
+      'value="45"' in _wait_row, _wait_row[:400])
+check("and says what is still running",
+      "Running now: <code>30</code>. This change is waiting to be applied." in _wait_row,
+      _wait_row[-400:])
+check("a field with nothing waiting says nothing of the kind",
+      "Running now" not in ui._field(_int_s, 30, False), ui._field(_int_s, 30, False)[-300:])
+check("nor does one whose queued value is what is running",
+      "Running now" not in ui._field(_int_s, 30, False, pending_value=30),
+      ui._field(_int_s, 30, False, pending_value=30)[-300:])
+_def_s = next(x for x in SETTINGS if x.get("default_known") and x["type"] in ("int", "float"))
+_off_default = _def_s["default"] + 1
+_chg_row = ui._field(_def_s, _off_default, False)
+check("a field that differs from the game's default says what the default is",
+      "The game default is <code>%s</code>." % ui._e(_def_s["default"]) in _chg_row,
+      _chg_row[-400:])
+check("and one that matches it does not",
+      "The game default is" not in ui._field(_def_s, _def_s["default"], False),
+      ui._field(_def_s, _def_s["default"], False)[-300:])
+_pw_s = next(x for x in SETTINGS if x["type"] == "password")
+_pw_row = ui._field(_pw_s, "hunter2", False, pending_value="hunter3")
+check("a secret is never printed beside its box, running or default",
+      "hunter2" not in _pw_row and "hunter3" not in _pw_row
+      and "Running now" not in _pw_row and "The game default is" not in _pw_row, _pw_row)
+
+# ---- unsaved edits are counted beside Save, and typed commands can be copied
+check("the settings toolbar has a place to say what is not saved yet",
+      "<span class=unsaved id=unsaved role=status></span>" in html_settings
+      and html_settings.index("id=unsaved") < html_settings.index(">Save changes<"),
+      _window(html_settings, "id=unsaved", 200))
+check("and the script that fills it counts fields against what the page loaded with",
+      'getElementById("unsaved")' in ui.SETTINGS_JS and "dataset.was" in ui.SETTINGS_JS
+      and "not saved" in ui.SETTINGS_JS, "no unsaved counter")
+check("the setup steps carry the copy script",
+      ui.COPY_JS in render_setup() and ui.COPY_JS in render_setup(False),
+      "the copy script is missing")
+check("which only says copied once the copy has happened, and says what to do if not",
+      "done(true)" in ui.COPY_JS and "select it and copy by hand" in ui.COPY_JS
+      and "isSecureContext" in ui.COPY_JS and "execCommand('copy')" in ui.COPY_JS,
+      "the copy script does not report its own result")
+check("and the button it adds is not a filled one",
+      "b.className='copy'" in ui.COPY_JS and "\nbutton.copy,button.copy:hover{" in ui.CSS,
+      "no button.copy rule")
+
 # ---- one filled button to a page
 #
 # Every plain <button> was filled, so a page with four forms had four answers to "what

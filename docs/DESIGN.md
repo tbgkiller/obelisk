@@ -12,7 +12,7 @@ wrong. Three things follow from that:
 - **Plain.** Every message says what happened, why, and what to do next.
 
 Status of this document: the visual rules in sections 1 to 5 restyle what the UI already
-shows. Section 7 lists behaviour the UI does not have yet. Section 8 maps the rules onto
+shows. Section 7 lists the behaviour chosen alongside them, and which of it is built. Section 8 maps the rules onto
 the stylesheet in `obelisk/ui.py` and says what has been applied.
 
 ## 1. Colour
@@ -232,7 +232,7 @@ them. Below 460px wide, the label stacks above the field.
 - A tag sits under the label. "CHANGED" is outlined in `--border-control` with `--ink`
   text. Other tags are `--ink-muted` on `--border`.
 - A row whose value differs from what is running has a 3px `--ink` bar down its left edge.
-- Number fields are 110px wide and are followed by their unit in `--ink-muted`.
+- Number fields are 110px wide. (Units beside them are proposed; see section 7.)
 
 ### Tables
 
@@ -351,39 +351,53 @@ Compared and rejected: square corners, a warm or neutral grey page, a darker pag
 underlined fields, outlined sections with no fill, mono for all text, a softer or
 outlined action button.
 
-## 7. Proposed behaviour
+## 7. Behaviour chosen alongside the look
 
-These were chosen in the same comparison, but each needs code behind it. They are
-proposals, not part of the restyle. Each is subject to the engineering rules in
-`CLAUDE.md`; anything that reports loop state or announces an action falls under rules 3
-and 4.
+These were chosen in the same comparison as the look, but each one is behaviour, not
+styling. They are sorted by where they stand.
+
+### Built
+
+Each of these only displays something the app already knew.
 
 | Where | What |
 | --- | --- |
-| Header | A summary at the right of the title band. It shows only what can be acted on: the problem count in `--broken`, and the next scheduled restart. |
-| Header | A count of waiting changes on the Cluster tab. |
-| Map table | How long each map has been in its state, in help text beside the state: "up 3 days", "for 40 s", "5 restarts", "last answer 2 min ago". |
-| Map table | The one obvious fix as a small button in the row: "Start" on a stopped map, "Check again" on one that did not answer. |
-| Map table | A memory column drawn as a 64px bar (`--ink-muted` on `--border`). |
-| Messages | The next step as a link at the end of the sentence ("Open Ragnarok"). |
-| Messages | The time at the right in mono: "since 13:12" for a standing problem, the clock time for an event. A repeat count sits under it ("3 times today"). |
-| Messages | "Show last log lines" on a Broken message, opening the last lines the server wrote. |
-| Waiting changes | "Show them" on the pending note, opening each change with its old and new value. |
-| Apply | A second line in the primary button with its consequence ("restarts 5 maps"), and a line beside the buttons saying when the changes apply by themselves. |
-| Settings | Under a changed field: "Running now: `Home`. Undo". |
-| Settings | Under a field that differs from the game default: "The game default is 70. Reset". |
-| Settings | A "NEEDS RESTART" tag under the label of any setting that only applies after a restart. |
-| Settings | A bar that appears once something is changed: "1 change not saved." with the Save button. |
-| Progress | Elapsed time on the running step, and one line under the bars with a rough time left. |
-| Steps box | A copy button beside anything to type. |
-| Footer | Version, background job health and the time of the last backup. |
+| Header | A count of waiting changes on the Cluster tab. It is the pending panel's own list, counted, so the tab and the panel cannot disagree. |
+| Footer | The build, whether any background job is failing, and when the last backup was. Not shown before sign-in. |
+| Settings | Under a field whose change is waiting: "Running now: `30`. This change is waiting to be applied." |
+| Settings | Under a field that differs from the game default: "The game default is `1.0`." |
+| Settings | Beside Save: "2 changes not saved", counted in the page as fields are edited. |
+| Steps box | A copy button beside anything to type. It says "copied" only once the copy has worked. |
 
-Two cautions before building these:
+### Already there under another name
 
-- With "how long", the row button and the memory bar all present, the map table is
-  crowded at narrow widths. Check it at 400px before shipping all three.
-- The label of a setting can carry "CHANGED" and "NEEDS RESTART" at once. Two tags is the
-  limit; a third fact goes in the help line.
+Looking at the code showed these existed before the comparison was run.
+
+| Proposed | What the app has |
+| --- | --- |
+| "Show them" on the pending note | The pending panel lists every waiting change with its old and new value. |
+| A "NEEDS RESTART" tag | Tags on each setting say what a change disturbs: "restarts the cluster", "staging only", "needs Obelisk restarted". |
+| "Show last log lines" | A failing map's row has a "why it is failing" fold with the end of its log. |
+| Elapsed time on the running step | The progress steps show elapsed time, and a booting map says whether its wait is normal. |
+
+### Not built, and what each needs
+
+| Proposed | Needs |
+| --- | --- |
+| A summary in the header: problem count and next restart | The problem count means asking Docker about every map, which is too slow to do on every page. It needs a background poll with a cached answer, and that is a new loop under engineering rules 2 and 3. |
+| "How long" beside each map's state, and a memory bar | The same cached status, plus memory figures the app does not collect. |
+| A fix button in the row: "Start", "Check again" | New actions on the live cluster. Each needs its own handler, lock and refusal path under rule 4. |
+| A link at the end of a message ("Open Ragnarok") | Each message has to know which page fixes it. That is per-message work, like the kind words were. |
+| The time and a repeat count on a message | Messages are drawn fresh on each page load and nothing remembers when one first appeared. It needs stored state. |
+| A consequence line on Apply, and "applies itself at 04:00" | "Applies itself" is only true for some settings of the update window and the empty-cluster watch. The line has to be derived from the engine, or it will promise something that does not happen. |
+| Undo beside "Running now" | The settings page is one form; a second action inside it needs care not to post the whole page. |
+| Reset beside the game default | The same. |
+| Units beside number fields | The schema has no unit for its 194 settings. They would have to be written in. |
+| Rough time left under the progress steps | A booting map already gets this. The other jobs have no history to estimate from. |
+
+Two cautions from the comparison still apply to the table features: with "how long", a
+row button and a memory bar all present, the map table is crowded at narrow widths, so
+check it at 400px before shipping all three.
 
 ## 8. Mapping to the stylesheet
 
@@ -417,7 +431,8 @@ Applied after the first pass:
 
 Not applied yet:
 
-- Section 7, the proposed behaviour. Everything in sections 1 to 5 is applied.
+- The "not built" part of section 7. Sections 1 to 5 are applied, except units beside
+  number fields, which section 7 lists.
 
 | Today | Change to |
 | --- | --- |

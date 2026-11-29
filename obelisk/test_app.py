@@ -155,6 +155,13 @@ async def run():
     _sb = await (await _stranger.get("/setup")).text()
     check("after setup it reads as a sign-in, not a first-time setup",
           "Welcome back" in _sb and "First time?" not in _sb, _sb[:2000])
+    # Anyone on the network can open this page. The tab count and the footer line are
+    # facts about the cluster - how many changes are queued, which build, when the
+    # last backup ran - and they are for whoever has signed in.
+    check("the signed-out page says nothing about the cluster in its shell",
+          "<div class=foot>Obelisk</div>" in _sb and "class=cnt" not in _sb
+          and "background job" not in _sb and "backup" not in _from(_sb, "<div class=foot>"),
+          _from(_sb, "<div class=foot>")[:200])
     check("and says setup is not being repeated", "Setup is already done" in _sb)
     check("and says how to read the code without the log", "<code>code</code>" in _sb
           and "Console" in _sb)
@@ -7992,6 +7999,14 @@ async def _two_panels():
         _filled2p = _re.findall(r"<button(?![^>]*\bclass=)[^>]*>([^<]*)", body)
         check("and it is the page's one filled button",
               _filled2p == ["Apply now"], _filled2p)
+        # The same fact on the tab: one change is waiting, and the Cluster tab says so
+        # on every page, in the footer's company.
+        check("the Cluster tab carries the count of waiting changes",
+              'class=cnt title="1 change waiting to be applied">1</span>' in body,
+              _window(body, "<nav>", 300))
+        check("and the footer says how the instance is",
+              "no background job is failing" in _from(body, "<div class=foot>"),
+              _from(body, "<div class=foot>")[:200])
     finally:
         await client.close()
         _appmod.ARK_UPDATE.clear()

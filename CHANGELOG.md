@@ -43,6 +43,13 @@ mark - Done, Broken, Refused, Unknown - where it used to print Discord's emoji a
 on the colour of a left edge. The verdict still comes from the one icon table the
 channel reads.
 
+Six small things the comparison asked for that needed no new machinery: a count of
+waiting changes on the Cluster tab, a footer with the build, the background jobs and the
+last backup, the running value under a setting whose change is waiting, the game default
+under a setting that differs from it, a count of unsaved edits beside Save, and a copy
+button beside the command the setup steps ask for. `docs/DESIGN.md` section 7 lists the
+rest, and what each of them would need.
+
 ### The settings engine
 
 Every setting is declared once with a label, help text, type, range and target. The admin
