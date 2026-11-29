@@ -78,14 +78,18 @@ check("after setup is finished it is not printed again", code3 is None, code3)
 check("though the token itself is still there",
       _store3.get("admin_token") == "mine")
 
-# ...but a short sign-in line is, for a browser whose session ran out.
-from .firstrun import signin_line
-_line = signin_line(_store3, environ={})
-check("after setup every boot has a one-line sign-in reminder",
-      _line is not None and "Sign-in code: mine" in _line, _line)
-check("and it says setup is already done", "setup is already done" in (_line or ""))
-check("while setup is unfinished the full banner covers it instead",
-      signin_line(store2, environ={}) is None)
+# ...but a boxed banner is, on every start, so a signed-out browser is easy to answer.
+from .firstrun import code_banner
+_b = code_banner(_store3, environ={})
+check("after setup every start has a sign-in banner",
+      _b is not None and "Sign-in code:  mine" in _b, _b)
+check("it is boxed and stands apart from the lines around it",
+      _b.startswith("\n\n") and _b.count("=" * 66) == 2, _b)
+check("it says setup is already done", "setup is already done" in _b)
+check("and how to get the code from the console", "type: code" in _b)
+_b0 = code_banner(store2, environ={})
+check("before setup the same banner carries the setup code",
+      _b0 is not None and "Setup code:" in _b0 and "ready to set up" in _b0, _b0)
 shutil.rmtree(d)
 
 # ---- install settings follow the container, not the store

@@ -3040,12 +3040,31 @@ async def serve(store, port):
     await runner.setup()
     await web.TCPSite(runner, "0.0.0.0", port).start()
     log.info("web UI on http://0.0.0.0:%d/  (setup at /setup)", port)
-    from .firstrun import signin_line
-    line = signin_line(store)
-    if line:
-        log.info("%s", line)
+    await announce_code(store)
     while True:                                  # serve forever
         await asyncio.sleep(3600)
+
+
+# How long after the web UI comes up to print the code a second time. A start keeps
+# logging for a while after the listener opens - maps checked, relay started, mods
+# looked up - and that pushed a code printed only at the start out of sight.
+CODE_REPEAT_AFTER = 60.0
+
+
+async def announce_code(store, sleep=asyncio.sleep, emit=None):
+    """Print the code banner now, and again once the start has finished talking."""
+    from .firstrun import code_banner
+    emit = emit or (lambda text: log.warning("%s", text))
+    banner = code_banner(store)
+    if not banner:
+        return 0
+    emit(banner)
+    await sleep(CODE_REPEAT_AFTER)
+    banner = code_banner(store)          # re-read: `code --new` may have run since
+    if banner:
+        emit(banner)
+        return 2
+    return 1
 
 
 async def backup_scheduler(store, interval=60):

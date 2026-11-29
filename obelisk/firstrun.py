@@ -162,22 +162,40 @@ def bootstrap(data_dir=None, environ=None):
     return store, created, setup_code
 
 
-def signin_line(store, environ=None):
-    """The one-line reminder logged on every boot once setup is finished, or None.
+def code_banner(store, environ=None):
+    """The boxed reminder with the code in it, logged on every start, or None.
 
-    After setup the big banner stops, which left a returning owner whose browser had
-    been signed out with nowhere to read the code but a shell. This line is the log's
-    answer: short, the same every boot, and logged once the web UI is listening, so a
-    restart puts it at the bottom of the log instead of somewhere above a day of noise.
+    Printed once the web UI is listening and again a minute later, after the boot's own
+    output has scrolled by, so the newest copy sits at the bottom of the log - which is
+    where Unraid's log window opens. A one-line reminder was tried first and was lost
+    among everything else a start prints; this is boxed and blank-lined so it is the
+    thing the eye lands on.
 
-    It shows nothing new. Anyone who can read this container's log can already run
-    `obelisk code` in it.
+    Before setup is finished it is the setup code, after it the sign-in code (the same
+    value). It shows nothing new: anyone who can read this container's log can already
+    type `code` in its console.
     """
-    if not store.data.get("setup_done"):
-        return None                     # the full banner is still printing instead
     code = str(store.get("admin_token") or "").strip()
     if not code:
         return None
     url = install.setup_url(environ, published=store.get("status_port"))
-    return ("Sign-in code: %s  (only needed if a browser at %s asks for it; "
-            "setup is already done)" % (code, url))
+    if store.data.get("setup_done"):
+        title = "Obelisk sign-in code (setup is already done)"
+        label = "Sign-in code:"
+        why = "Only needed when a browser asks for it."
+    else:
+        title = "Obelisk is ready to set up"
+        label = "Setup code:  "
+        why = "Paste it into the page above to finish setting up."
+    bar = "=" * 66
+    return ("\n\n"
+            "  %s\n"
+            "    %s\n"
+            "\n"
+            "    %s  %s\n"
+            "    Web UI:        %s\n"
+            "\n"
+            "    %s\n"
+            "    Lost it? Unraid Docker tab > Obelisk icon > Console > type: code\n"
+            "  %s\n"
+            % (bar, title, label, code, url, why, bar))

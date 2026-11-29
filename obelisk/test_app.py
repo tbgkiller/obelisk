@@ -258,6 +258,22 @@ async def run():
           and not _wp.is_set(store))
     await _dev.close()
 
+    # ---- the code is printed on every start, twice: when the UI is up, and again
+    # once the start has finished logging, so the newest copy is at the bottom.
+    from .app import announce_code, CODE_REPEAT_AFTER
+    _said_lines, _slept = [], []
+
+    async def _fake_sleep(sec):
+        _slept.append(sec)
+
+    _n = await announce_code(store, sleep=_fake_sleep, emit=_said_lines.append)
+    check("the code banner is printed twice on a start", _n == 2 and len(_said_lines) == 2,
+          (_n, _said_lines))
+    check("the second copy waits for the start to finish talking",
+          _slept == [CODE_REPEAT_AFTER] and CODE_REPEAT_AFTER >= 30, _slept)
+    check("both carry the code",
+          all(str(store.get("admin_token")) in x for x in _said_lines))
+
     check("banner follows onto other pages", "Docker not connected" in body)
     check("timezone renders as a picker",
           '<select name="timezone"' in body and "Europe/London" in body)
