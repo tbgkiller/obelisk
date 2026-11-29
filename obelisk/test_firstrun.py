@@ -8,6 +8,19 @@ import json, os, shutil, sys, tempfile
 
 from .firstrun import bootstrap
 from .settings import Store
+from . import install as _install
+
+# The machine these tests run on is not part of what they test. bootstrap() works out
+# the cluster's data path from the container it finds itself in: it asks Docker about
+# its own mounts, and failing that it reads /proc/self/mountinfo. Left alone, that is
+# the test runner's Docker and the test runner's mount table - so "a boot with no env
+# keeps the last known mount" passed or failed on whether the runner happened to have
+# something bind-mounted outside the system paths. It failed on every run in a
+# development container with /mnt/skills mounted, and on 29 November it failed in CI
+# on a run whose diff did not touch this code. Both are handed in here: no Docker, and
+# an empty mount table. What a real mount table does is test_install's subject.
+_install._inspector = lambda fmt: (lambda name: (1, ""))
+_install.MOUNTINFO = os.path.join(tempfile.mkdtemp(), "no-such-mountinfo")
 
 fails = []
 def check(name, cond, detail=""):
