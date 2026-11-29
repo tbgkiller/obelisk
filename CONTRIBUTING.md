@@ -14,6 +14,8 @@ In short:
 4. **Announce an action only after it has actually started.** Announce every refusal
    with its reason.
 
+UI and copy changes follow [docs/DESIGN.md](docs/DESIGN.md).
+
 `main` deploys to a live cluster, so it is protected. Changes go through a pull request,
 and the CI `test` job must be green before merging.
 

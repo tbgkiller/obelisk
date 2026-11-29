@@ -76,6 +76,17 @@ must say why, on the page where it was pressed and in the Activity feed.
 was applied. On 4 October an Apply refused over an unreadable player count went back to
 "1 change pending" without a word.
 
+## Design language
+
+Any change to the web UI, its copy, the Activity feed or Discord messages follows
+[docs/DESIGN.md](docs/DESIGN.md): the colour meanings, type scale, components and voice.
+Read it before touching `obelisk/ui.py`. Use an existing component and colour; if a
+change needs a new one, add it to DESIGN.md in the same pull request.
+
+*Why:* colour in Obelisk is a vocabulary. Amber means "did not happen, nothing broke",
+red means "broke", purple means "not known". A new screen that picks colours by taste
+makes a refusal read as an outage, or an unchecked answer read as a pass.
+
 ## Working on Obelisk
 
 - **Tests:** each `obelisk/test_*.py` is a standalone script. Run it with
