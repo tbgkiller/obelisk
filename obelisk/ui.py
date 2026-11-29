@@ -61,6 +61,17 @@ h1{font-size:26px;line-height:1.2;font-weight:700;margin:0 0 8px}
 nav{display:flex;gap:18px;flex-wrap:wrap;margin-bottom:22px}
 nav a{color:var(--ink-muted);text-decoration:none;font-size:13px;padding-bottom:9px;border-bottom:2px solid transparent}
 nav a.on{color:var(--ink);font-weight:600;border-bottom-color:var(--ink)}
+/* The header's summary: one line beside the title saying whether anything is wrong.
+   The same marks as everywhere else - a square for broken, a hollow circle for not
+   known - and nothing at all in colour when there is nothing to act on. */
+.hrow{display:flex;justify-content:space-between;align-items:baseline;gap:4px 12px;flex-wrap:wrap}
+.sumrow{font:12px/1.4 var(--mono);color:var(--ink-muted);margin-bottom:8px}
+.sum{color:var(--ink-muted);text-decoration:none}
+.sum.bad{color:var(--broken);font-weight:700}
+.sum.unk{color:var(--unknown);font-weight:700}
+.sum.bad::before,.sum.unk::before{content:"";display:inline-block;box-sizing:border-box;width:8px;height:8px;margin-right:7px}
+.sum.bad::before{background:currentColor;border-radius:1px}
+.sum.unk::before{border:2px solid currentColor;border-radius:50%}
 .cnt{font:700 11px/1.4 var(--mono);border:1px solid var(--border-control);border-radius:var(--radius-sm);padding:0 5px;margin-left:6px;color:var(--ink)}
 /* A section is a box with its title on a strip. The legend is floated so it stops
    sitting on the border the way a legend does, and takes the full width instead. */
@@ -344,7 +355,7 @@ def _e(v):
     return html.escape("" if v is None else str(v), quote=True)
 
 
-def page(title, body, nav_on="", waiting=0, foot=""):
+def page(title, body, nav_on="", waiting=0, foot="", summary=""):
     # Cluster is the front door. Status used to be the first tab and rendered the same
     # running-maps table this one does - the same function, the same data, two pages -
     # so it was two places to look for one answer and two places for that answer to
@@ -367,10 +378,48 @@ def page(title, body, nav_on="", waiting=0, foot=""):
     return ("<!doctype html><html><head><meta charset=utf-8>"
             "<meta name=viewport content=\"width=device-width,initial-scale=1\">"
             "<title>%s</title><style>%s</style></head><body><div class=wrap>"
-            "<header class=top><h1>%s</h1><nav>%s</nav></header>%s"
+            "<header class=top>%s<nav>%s</nav></header>%s"
             "<div class=foot>Obelisk%s</div></div>%s</body></html>"
-            % (_e(title), CSS, _e(title), nav, body,
-               (" " + foot) if foot else "", STICKY_JS))
+            % (_e(title), CSS,
+               # The summary shares the title's line. With none, the header is the
+               # title and nothing else, exactly as before.
+               ('<div class=hrow><h1>%s</h1>%s</div>' % (_e(title), summary))
+               if summary else '<h1>%s</h1>' % _e(title),
+               nav, body, (" " + foot) if foot else "", STICKY_JS))
+
+
+def summary_line(status=None, at=None, failing=0, now=None, stale_after=300):
+    """The header's one line: is anything wrong, as far as anybody knows.
+
+    `status` is the last cluster status the restart-loop watch read, and `at` is when.
+    It is a remembered answer, and this says so the moment it stops being worth
+    trusting: with no reading yet, or one older than `stale_after`, the maps are "not
+    known" rather than fine. A summary that said "no problems" off a reading from an
+    hour ago would be the ghost zero again, at the top of every page.
+
+    A problem is a map that is looping or failing, Docker not answering, or a
+    background job the loop guard is reporting. `failing` does not go stale - it is
+    read live - so it is counted even when the maps are not known.
+
+    Returns finished markup, or "" when there is nothing to say.
+    """
+    now = time.time() if now is None else now
+    known = bool(status) and at is not None and (now - at) <= stale_after
+    n = int(failing or 0)
+    if known:
+        n += len(status.get("trouble") or [])
+        if status.get("docker_ok") is False:
+            n += 1
+    bits = []
+    if n:
+        bits.append('<a class="sum bad" href="/admin/cluster">%d problem%s</a>'
+                    % (n, "" if n == 1 else "s"))
+    if not known:
+        bits.append('<span class="sum unk">map status not known</span>')
+    elif not n:
+        bits.append('<span class=sum title="maps checked %s">no problems</span>'
+                    % _e(_ago(now - at)))
+    return '<div class=sumrow>%s</div>' % " \u00b7 ".join(bits)
 
 
 def foot_line(commit="", failing=0, last_backup=None):

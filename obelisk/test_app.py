@@ -160,6 +160,7 @@ async def run():
     # last backup ran - and they are for whoever has signed in.
     check("the signed-out page says nothing about the cluster in its shell",
           "<div class=foot>Obelisk</div>" in _sb and "class=cnt" not in _sb
+          and "class=sumrow" not in _sb
           and "background job" not in _sb and "backup" not in _from(_sb, "<div class=foot>"),
           _from(_sb, "<div class=foot>")[:200])
     check("and says setup is not being repeated", "Setup is already done" in _sb)
@@ -1174,6 +1175,59 @@ try:
     _names5 = [i["event"] for i in _drain2()]
     check("a map that disappears is not announced as settled",
           "cluster.map_settled" not in _names5, _names5)
+
+    import time as _time2
+    # ---- the watch's reading is kept, so every page can say whether anything is wrong
+    #
+    # Asking Docker about every map is too slow to do on every page, so the header's
+    # summary borrows the reading this loop already takes. That is only honest if the
+    # reading is the loop's real one, carries its time, and is not refreshed by a pass
+    # that failed - or the summary repeats an old answer as if it were current.
+    _appmod.CLUSTER_STATUS.clear()
+    _before = _time2.time()
+    _t2.run_until_complete(_loop_once([_flap]))
+    _kept = dict(_appmod.CLUSTER_STATUS)
+    check("a pass of the real loop keeps the status it read",
+          _kept.get("status") is _flap, _kept)
+    check("and when it read it", _before <= (_kept.get("at") or 0) <= _time2.time(),
+          _kept.get("at"))
+
+    def _status_raises(_store):
+        raise RuntimeError("docker is not answering")
+
+    async def _loop_raising():
+        task = _aio2.create_task(_appmod.loop_watch(
+            _sw_store, interval=0.01, status=_status_raises, sleep_first=False))
+        await _aio2.sleep(0.05)
+        task.cancel()
+        try:
+            await task
+        except _aio2.CancelledError:
+            pass
+
+    _appmod.remember_status(_calm, now=1000.0)
+    _saved_failing = dict(_appmod.loopguard.FAILING)
+    try:
+        _t2.run_until_complete(_loop_raising())
+    finally:
+        _appmod.loopguard.FAILING.clear()
+        _appmod.loopguard.FAILING.update(_saved_failing)
+    _drain2()
+    check("a pass that could not read anything does not refresh what is kept",
+          _appmod.CLUSTER_STATUS.get("status") is _calm
+          and _appmod.CLUSTER_STATUS.get("at") == 1000.0, dict(_appmod.CLUSTER_STATUS))
+    check("so the summary stops trusting it once it is old, rather than repeating it",
+          "map status not known" in _appmod.ui.summary_line(
+              _appmod.CLUSTER_STATUS["status"], _appmod.CLUSTER_STATUS["at"],
+              now=1000.0 + _appmod.STATUS_STALE_AFTER + 1,
+              stale_after=_appmod.STATUS_STALE_AFTER)
+          and "no problems" in _appmod.ui.summary_line(
+              _appmod.CLUSTER_STATUS["status"], _appmod.CLUSTER_STATUS["at"],
+              now=1000.0 + 5, stale_after=_appmod.STATUS_STALE_AFTER),
+          _appmod.STATUS_STALE_AFTER)
+    check("the answer outlives two passes of the watch and not much more",
+          2 * 120 < _appmod.STATUS_STALE_AFTER <= 3 * 120, _appmod.STATUS_STALE_AFTER)
+    _appmod.CLUSTER_STATUS.clear()
 
     # both events have to render as something, or they arrive in Discord as bullets.
     check("both new events have an icon of their own",
@@ -8004,6 +8058,9 @@ async def _two_panels():
         check("the Cluster tab carries the count of waiting changes",
               'class=cnt title="1 change waiting to be applied">1</span>' in body,
               _window(body, "<nav>", 300))
+        check("the header says whether anything is wrong, off the page's own reading",
+              "<div class=sumrow>" in _from(body, "<header class=top>").split("</header>")[0],
+              _from(body, "<header class=top>")[:400])
         check("and the footer says how the instance is",
               "no background job is failing" in _from(body, "<div class=foot>"),
               _from(body, "<div class=foot>")[:200])

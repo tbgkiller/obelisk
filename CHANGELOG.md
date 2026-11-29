@@ -50,6 +50,12 @@ under a setting that differs from it, a count of unsaved edits beside Save, and 
 button beside the command the setup steps ask for. `docs/DESIGN.md` section 7 lists the
 rest, and what each of them would need.
 
+The header says whether anything is wrong, on every page: "no problems", a count that
+links to the Cluster page, or "map status not known". It borrows the reading the
+restart-loop watch already takes every two minutes rather than asking Docker on each
+page, and it stops trusting that reading after five minutes - an old answer is shown as
+unknown, never as fine.
+
 ### The settings engine
 
 Every setting is declared once with a label, help text, type, range and target. The admin

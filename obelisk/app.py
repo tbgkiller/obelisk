@@ -49,6 +49,24 @@ log = logging.getLogger("obelisk.app")
 # internet is the thing that is broken.
 VERSION_INFO = {}
 
+# The last cluster status anybody read, and when. Module level for the same reason
+# VERSION_INFO is: asking Docker about every map is too slow to do on every page, so the
+# header's summary reads this instead. The restart-loop watch fills it every pass, and so
+# does the Cluster page, which asks for itself. Nothing acts on it - it is for display,
+# it carries its own age, and ui.summary_line calls it "not known" once that age is past
+# trusting.
+CLUSTER_STATUS = {}
+# Two passes of the restart-loop watch and a little over. One missed pass is a slow
+# Docker; two is a watch that has stopped, and its answer should stop being repeated.
+STATUS_STALE_AFTER = 2 * 120 + 60
+
+
+def remember_status(st, now=None):
+    """Keep one cluster status for the header's summary. Returns it unchanged."""
+    CLUSTER_STATUS.clear()
+    CLUSTER_STATUS.update(status=st, at=time.time() if now is None else now)
+    return st
+
 # The last ARK build/mod check. Module level for the same reason VERSION_INFO is: the
 # watcher fills it in the background and the cluster page reads it, so opening the page
 # never waits on Steam or CurseForge to answer.
@@ -153,8 +171,18 @@ def build_app(store, docker=None):
         if not signed_in:
             return web.Response(text=ui.page(title, body, nav_on), content_type="text/html")
         return web.Response(text=ui.page(title, body, nav_on, waiting=_waiting_count(),
-                                         foot=_foot()),
+                                         foot=_foot(), summary=_summary()),
                             content_type="text/html")
+
+    def _summary():
+        """The header's line: whether anything is wrong, from the remembered status."""
+        try:
+            return ui.summary_line(CLUSTER_STATUS.get("status"), CLUSTER_STATUS.get("at"),
+                                   len(loopguard.failing()),
+                                   stale_after=STATUS_STALE_AFTER)
+        except Exception as e:                       # noqa: BLE001 - never a blank page
+            log.warning("could not build the header summary: %s", e)
+            return ""
 
     def _waiting_count():
         """How many changes are waiting, for the count on the Cluster tab.
@@ -684,7 +712,9 @@ def build_app(store, docker=None):
             # About the list, not the add form, and it wins the slot - so it also wins
             # back the place the slot is drawn in.
             maps_refusal_at = "maps"
-        st = clusterctl.status(store)
+        # Remembered as it is read, so the header's summary on this page is counting
+        # the same reading the table under it is drawn from.
+        st = remember_status(clusterctl.status(store))
         banner = ""
         if problem:
             banner = '<div class=problem><b class=kind>Broken.</b> %s</div>' % ui._e(problem)
@@ -3542,7 +3572,11 @@ async def loop_watch(store, interval=120, status=None, sleep_first=True):
         sleep_first = True
         guard.tick()
         try:
-            st = (status or clusterctl.status)(store)
+            # Kept for the header's summary as well as read here. This is the one
+            # place that looks at every map on a clock whether or not a page is open,
+            # so it is the reading every other page can borrow. A pass that raises
+            # keeps nothing: the last reading ages until the summary stops trusting it.
+            st = remember_status((status or clusterctl.status)(store))
             services = st.get("services") or []
             present = {s.get("name") for s in services if s.get("name")}
             now = {s.get("name") for s in services
