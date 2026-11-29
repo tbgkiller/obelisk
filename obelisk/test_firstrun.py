@@ -77,6 +77,15 @@ _store3, _created3, code3 = bootstrap(d, environ={})
 check("after setup is finished it is not printed again", code3 is None, code3)
 check("though the token itself is still there",
       _store3.get("admin_token") == "mine")
+
+# ...but a short sign-in line is, for a browser whose session ran out.
+from .firstrun import signin_line
+_line = signin_line(_store3, environ={})
+check("after setup every boot has a one-line sign-in reminder",
+      _line is not None and "Sign-in code: mine" in _line, _line)
+check("and it says setup is already done", "setup is already done" in (_line or ""))
+check("while setup is unfinished the full banner covers it instead",
+      signin_line(store2, environ={}) is None)
 shutil.rmtree(d)
 
 # ---- install settings follow the container, not the store

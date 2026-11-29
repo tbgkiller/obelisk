@@ -160,3 +160,24 @@ def bootstrap(data_dir=None, environ=None):
             setup_code, url, blocking)
 
     return store, created, setup_code
+
+
+def signin_line(store, environ=None):
+    """The one-line reminder logged on every boot once setup is finished, or None.
+
+    After setup the big banner stops, which left a returning owner whose browser had
+    been signed out with nowhere to read the code but a shell. This line is the log's
+    answer: short, the same every boot, and logged once the web UI is listening, so a
+    restart puts it at the bottom of the log instead of somewhere above a day of noise.
+
+    It shows nothing new. Anyone who can read this container's log can already run
+    `obelisk code` in it.
+    """
+    if not store.data.get("setup_done"):
+        return None                     # the full banner is still printing instead
+    code = str(store.get("admin_token") or "").strip()
+    if not code:
+        return None
+    url = install.setup_url(environ, published=store.get("status_port"))
+    return ("Sign-in code: %s  (only needed if a browser at %s asks for it; "
+            "setup is already done)" % (code, url))

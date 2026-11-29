@@ -110,3 +110,25 @@ than by widening the blast radius.
 The cookie should carry an explicit lifetime rather than defaulting to "until the browser
 closes", so that "stay logged in" is a decision somebody made rather than a default
 nobody chose.
+
+## Signed out after a few weeks away (fixed)
+
+Giving the cookie a lifetime fixed "closed the browser, lost the session", but the
+lifetime ran from the sign-in and nothing renewed it. So the code prompt still came back
+30 days after signing in, however often the UI was used, and sooner than that after a
+few weeks away it felt like the instance had reset. It had not, but the page said
+"First time? Grab your one-time setup code from the container log", and the log no
+longer had the code: the banner stops once setup is finished.
+
+Now:
+
+- **Every signed-in response renews the cookie** (`keep_signed_in` in `app.py`), and the
+  lifetime is 180 days since the browser was last used. `obelisk code --new` still signs
+  every browser out at once.
+- **After setup, `/setup` is a sign-in page**, not a first-run page. It says setup is
+  already done and points at the quickest place to read the code: in Unraid, Docker tab,
+  left-click the Obelisk icon, **Console**, then type `obelisk code`.
+- **Every boot logs one short `Sign-in code:` line** once the web UI is listening, so
+  restarting the Obelisk container puts a fresh copy at the bottom of the log instead of
+  somewhere above a day of noise. Anyone who can read that log can already run
+  `obelisk code`, so this shows nothing new.

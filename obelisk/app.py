@@ -103,9 +103,23 @@ def _relay_info():
 APPLY_LOCK = asyncio.Lock()
 
 COOKIE = "obelisk_session"
-# Long enough that signing in is a thing you do occasionally, short enough that a
-# forgotten browser on someone else's machine does not stay signed in for ever.
-COOKIE_DAYS = 30
+# How long a browser stays signed in after it was last USED, not after it signed in.
+#
+# This was 30 days counted from the sign-in, and never renewed. So an owner who opened
+# the UI every day was still thrown back to the code prompt on day 30, and one who came
+# back after a few weeks away found the same - with the code long gone from the log.
+# Every signed-in response now pushes the expiry out again (keep_signed_in, below), so
+# only a browser left unused for this long has to sign in again. A forgotten browser on
+# someone else's machine still ages out; `obelisk code --new` signs every browser out
+# at once when that cannot wait.
+COOKIE_DAYS = 180
+COOKIE_MAX_AGE = COOKIE_DAYS * 24 * 3600
+
+
+def set_session_cookie(resp, token):
+    """The one place the session cookie is written, so sign-in and renewal agree."""
+    resp.set_cookie(COOKIE, token, max_age=COOKIE_MAX_AGE,
+                    httponly=True, samesite="Lax")
 
 
 def docker_state():
@@ -135,18 +149,31 @@ def build_app(store, docker=None):
                     % (ui._e(msg), body))
         return web.Response(text=ui.page(title, body, nav_on), content_type="text/html")
 
+    def _signin_page(error=""):
+        # Once somebody has finished setup, a browser landing here is a returning owner
+        # whose session ran out, not a new install. Greeting them with "First time?" and
+        # sending them to the top of a log that no longer has the code in it is what
+        # made an expired cookie feel like the instance had reset itself.
+        if store.data.get("setup_done"):
+            return chrome(ui.render_setup(setup_needed=False, error=error),
+                          "Sign in to Obelisk")
+        return chrome(ui.render_setup(error=error), "Set up Obelisk")
+
     async def setup_page(request):
         if authed(request):
             raise web.HTTPFound("/admin")
-        return chrome(ui.render_setup(), "Set up Obelisk")
+        return _signin_page()
 
     async def setup_submit(request):
         form = await request.post()
         token = str(store.get("admin_token") or "")
-        if not token or form.get("code", "") != token:
-            return chrome(ui.render_setup(error="That code doesn't match. It is printed "
-                                                "in the container log at startup."),
-                          "Set up Obelisk")
+        if not token or str(form.get("code", "")).strip() != token:
+            if store.data.get("setup_done"):
+                why = ("That code doesn't match. Run obelisk code in the Obelisk "
+                       "container's console to see the right one.")
+            else:
+                why = "That code doesn't match. It is printed in the container log at startup."
+            return _signin_page(error=why)
         # A lifetime, rather than the browser-session default this had. Without one the
         # cookie was discarded when the browser closed, so the setup prompt came back for
         # reasons that looked like nothing had happened - and the code needed to answer
@@ -154,9 +181,26 @@ def build_app(store, docker=None):
         store.data["setup_done"] = True
         store.save()
         resp = web.HTTPFound("/admin")
-        resp.set_cookie(COOKIE, token, max_age=COOKIE_DAYS * 24 * 3600,
-                        httponly=True, samesite="Lax")
+        set_session_cookie(resp, token)
         raise resp
+
+    @web.middleware
+    async def keep_signed_in(request, handler):
+        """Push a signed-in browser's expiry out again on every response it gets.
+
+        Without this the lifetime ran from the sign-in, so being in the UI every day
+        did not keep you in it. Only a response that has not started streaming can
+        still take a header; anything already prepared is left alone.
+        """
+        try:
+            resp = await handler(request)
+        except web.HTTPException as e:
+            if authed(request):
+                set_session_cookie(e, str(store.get("admin_token")))
+            raise
+        if authed(request) and not getattr(resp, "prepared", True):
+            set_session_cookie(resp, str(store.get("admin_token")))
+        return resp
 
     def _settings_body(problem="", refusal=""):
         """The settings page, with the mod list editor under it.
@@ -2865,7 +2909,7 @@ def build_app(store, docker=None):
         return web.json_response({"ok": True, "docker": ok, "docker_detail": msg,
                                   "ready": not store.readiness()})
 
-    app = web.Application()
+    app = web.Application(middlewares=[keep_signed_in])
     app.router.add_get("/", root)
     app.router.add_get("/setup", setup_page)
     app.router.add_post("/setup", setup_submit)
@@ -2934,6 +2978,10 @@ async def serve(store, port):
     await runner.setup()
     await web.TCPSite(runner, "0.0.0.0", port).start()
     log.info("web UI on http://0.0.0.0:%d/  (setup at /setup)", port)
+    from .firstrun import signin_line
+    line = signin_line(store)
+    if line:
+        log.info("%s", line)
     while True:                                  # serve forever
         await asyncio.sleep(3600)
 

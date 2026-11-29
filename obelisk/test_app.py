@@ -116,7 +116,7 @@ async def run():
     _c = r.cookies[COOKIE]
     check("the session cookie has a real lifetime, not browser-session",
           int(_c["max-age"]) == COOKIE_DAYS * 24 * 3600, dict(_c))
-    check("it is a month or so, not a day", COOKIE_DAYS >= 14, COOKIE_DAYS)
+    check("it is months, not a day", COOKIE_DAYS >= 90, COOKIE_DAYS)
     check("and it stays httponly and same-site",
           _c["httponly"] and _c["samesite"].lower() == "lax", dict(_c))
     check("setup is now marked finished, so the code stops printing on boot",
@@ -125,6 +125,45 @@ async def run():
     r = await client.get("/admin")
     body = await r.text()
     check("settings page renders once claimed", r.status == 200 and "Save changes" in body)
+
+    # The lifetime used to run from the sign-in and was never renewed, so an owner who
+    # used the UI daily was still sent back to the code prompt on day 30. Every
+    # signed-in response now pushes it out again.
+    _r = r.cookies.get(COOKIE)
+    check("a signed-in page renews the session cookie",
+          _r is not None and int(_r["max-age"]) == COOKIE_DAYS * 24 * 3600,
+          _r and dict(_r))
+    check("with the same token, so nothing else changes",
+          _r is not None and _r.value == str(store.get("admin_token")), _r)
+    r = await client.get("/", allow_redirects=False)
+    check("a redirect for a signed-in browser renews it too",
+          r.status == 302 and COOKIE in r.cookies, (r.status, dict(r.cookies)))
+
+    # A browser whose cookie ran out, after setup was finished long ago, is a returning
+    # owner. It must not be told this is a first-time setup, and must be told where the
+    # code is now - the boot banner that had it stopped printing when setup finished.
+    _stranger = TestClient(TestServer(build_app(store, docker=DOCKER_UP)))
+    await _stranger.start_server()
+    r = await _stranger.get("/admin", allow_redirects=False)
+    check("a signed-out browser is still sent to the code prompt",
+          r.status == 302 and r.headers.get("Location") == "/setup",
+          (r.status, r.headers.get("Location")))
+    check("and nothing renews a cookie it does not have", COOKIE not in r.cookies)
+    _sb = await (await _stranger.get("/setup")).text()
+    check("after setup it reads as a sign-in, not a first-time setup",
+          "Welcome back" in _sb and "First time?" not in _sb, _sb[:2000])
+    check("and says setup is not being repeated", "Setup is already done" in _sb)
+    check("and says how to read the code without the log", "obelisk code" in _sb
+          and "Console" in _sb)
+    r = await _stranger.post("/setup", data={"code": "nope"}, allow_redirects=False)
+    _sb = await r.text()
+    check("a wrong code on the sign-in page stays on the sign-in page",
+          "Welcome back" in _sb and "match" in _sb and "obelisk code" in _sb)
+    r = await _stranger.post("/setup", data={"code": " %s\n" % store.get("admin_token")},
+                             allow_redirects=False)
+    check("a pasted code with stray whitespace still signs in",
+          r.status == 302 and COOKIE in r.cookies, r.status)
+    await _stranger.close()
     check("banner follows onto other pages", "Docker not connected" in body)
     check("timezone renders as a picker",
           '<select name="timezone"' in body and "Europe/London" in body)

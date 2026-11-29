@@ -627,6 +627,21 @@ check("it explains how to get the code back", "restarting the container" in setu
 check("an error still renders above it",
       _in_order(render_setup(error="nope"), "nope", "First time?"))
 
+# ---- once setup is done the same page is a sign-in for a returning owner
+signin = render_setup(setup_needed=False)
+check("a returning owner is not told it is their first time",
+      "First time?" not in signin and "Welcome back" in signin)
+check("it says nothing has been reset", "Setup is already done" in signin)
+check("it points at Unraid's Console and the command that prints the code",
+      "Console" in signin and "obelisk code" in signin)
+check("it names the log line as the fallback", "Sign-in code:" in signin)
+check("it still posts the code to the same place",
+      'action="/setup"' in signin and "name=code" in signin)
+check("its error renders above it",
+      _in_order(render_setup(setup_needed=False, error="nope"), "nope", "Welcome back"))
+check("the sign-in page balances its form tags",
+      signin.count("<form") == signin.count("</form>"))
+
 
 from . import ui as _uicon                       # noqa: E402
 # ---- "what do I type in" is a column of the table that already names every map

@@ -3255,6 +3255,8 @@ def render_setup(setup_needed=True, error=""):
     top, in a box, in their words.
     """
     err = '<div class=problem>%s</div>' % _e(error) if error else ""
+    if not setup_needed:
+        return _render_signin(err)
     return ('%s'
             '<div class=callout><strong>First time? Grab your one-time setup code from '
             'the container log.</strong>'
@@ -3274,6 +3276,40 @@ def render_setup(setup_needed=True, error=""):
             'the log has scrolled past it, restarting the container prints it again '
             'until setup is finished - or run '
             '<code>docker exec &lt;container&gt; obelisk code</code>.'
+            '</div></div></fieldset>'
+            % err)
+
+
+def _render_signin(err):
+    """The same door, for somebody who has been through it before.
+
+    Setup is finished, so this is a browser whose sign-in ran out - not a new install -
+    and the code is no longer near the top of the log. The quickest place to read it is
+    the container's own console, which Unraid opens from the same menu as the log and
+    which prints nothing but the code. The log is the fallback: every boot now ends with
+    one short line that carries it.
+    """
+    return ('%s'
+            '<div class=callout><strong>Welcome back. Your browser was signed out, so '
+            'Obelisk needs its code once more.</strong>'
+            '<div class=steps>Setup is already done and nothing has been reset. To see '
+            'the code in Unraid: <b>Docker</b> tab &rarr; left-click the <b>Obelisk</b> '
+            'icon &rarr; <b>Console</b>, then type <code>obelisk code</code> and press '
+            'Enter. Copy what it prints and paste it below.</div></div>'
+            '<fieldset><legend>Sign in</legend>'
+            '<div class=f><label for=code>Code</label>'
+            '<form method=post action="/setup"><input id=code type=password name=code '
+            'autocomplete=off autofocus placeholder="paste the code"> '
+            '<button type=submit>Sign in</button></form>'
+            '<div class=help><strong>This is not your in-game admin password.</strong> '
+            'It is the same code you used when you first set Obelisk up.<br>'
+            'No console? Open the container\'s <b>Logs</b> instead. Each start logs a '
+            'line beginning <code>Sign-in code:</code> once this page is up, so '
+            'restarting the Obelisk container puts a fresh one at the bottom of the '
+            'log. Or, from a shell: '
+            '<code>docker exec &lt;container&gt; obelisk code</code>.<br>'
+            'Once signed in, this browser stays signed in as long as it is used at least '
+            'every few months.'
             '</div></div></fieldset>'
             % err)
 
