@@ -139,6 +139,145 @@ check("but recovering from 0 of 5 is said, so the feed does not end on it",
       _cov[-1:] == ["relay.up"], _cov)
 
 
+# ---------------------------------------------------------------- ghost players
+#
+# refresh_online keeps a quiet map's last count in online_by_map, and online_total used
+# to add all of it up. A map that crashed with two people on it left two ghosts in the
+# status page's "Players online" - beside a row marked DOWN - until it answered again.
+# Only RCON and the sleep are handed in; the poller, the refresh, the status page and
+# the join whisper below are the ones that run on the host.
+
+_g_servers, _g_rcon, _g_poll = bot.SERVERS, bot.rcon, bot.ONLINE_POLL_SECONDS
+_g_welcome = bot.WELCOME_ENABLED
+_LISTS = {"asa-island": "0. Alice, 111\n1. Bob, 222\n2. Cy, 333",
+          "asa-rag": "0. Dee, 444\n1. Eve, 555"}
+_PASSES = [set(), {"asa-rag"}, {"asa-island", "asa-rag"}, set()]   # who is quiet, per pass
+_pass = {"n": 0}
+_sent = []
+
+
+async def _ghost_rcon(host, port, command, timeout=6.0):
+    if command != "ListPlayers":
+        _sent.append((host, command))
+        return ""
+    if host in _PASSES[_pass["n"]]:
+        raise OSError("connection refused")
+    return _LISTS[host]
+
+
+_seen = []
+
+
+def _ghost_relay():
+    relay = bot.Relay()
+
+    async def sleep(seconds):
+        d = relay.status_data()
+        _seen.append({"total": relay.online_total, "status": d,
+                      "html": relay.status_html(), "by_map": dict(relay.online_by_map),
+                      "summary": relay.online_summary(), "snap": bot.online_snapshot()})
+        _pass["n"] += 1
+        if _pass["n"] >= len(_PASSES):
+            raise Stop()
+    return relay, sleep
+
+
+async def _ghost_run(relay, sleep):
+    try:
+        await relay.poll_online(sleep=sleep)
+    except Stop:
+        pass
+
+
+def _row(shot, label):
+    return next(m for m in shot["status"]["maps"] if m["map"] == label)
+
+
+_g_live = bot.LIVE
+bot.SERVERS = {"The Island": ("asa-island", 27020), "Ragnarok": ("asa-rag", 27021)}
+bot.rcon = _ghost_rcon
+bot.ONLINE_POLL_SECONDS = 60
+bot.WELCOME_ENABLED = True
+try:
+    _gr, _gsleep = _ghost_relay()
+    check("before any poll the total is unknown, not zero",
+          _gr.online_total is None and _gr.status_data()["total"] is None,
+          _gr.online_total)
+    bot.LIVE = _gr
+    asyncio.run(_ghost_run(_gr, _gsleep))
+    check("the poller made every pass", len(_seen) == 4, len(_seen))
+    _p1, _p2, _p3, _p4 = _seen
+
+    check("with every map answering the total is all of them",
+          _p1["total"] == 5 and _p1["status"]["total"] == 5, _p1["total"])
+
+    check("a map that stops answering takes its players out of the cached total",
+          _p2["total"] == 3, _p2["total"])
+    check("and out of the status page's total", _p2["status"]["total"] == 3,
+          _p2["status"]["total"])
+    check("its row is unknown rather than its last count",
+          _row(_p2, "Ragnarok")["players"] is None and not _row(_p2, "Ragnarok")["up"],
+          _row(_p2, "Ragnarok"))
+    check("the page shows that row as a dash",
+          "DOWN</td><td class=num>-</td>" in _p2["html"], _p2["html"][-900:])
+    check("and the total card agrees with the rows",
+          "Players online</div><div class=v>3</div>" in _p2["html"])
+    check("the map that did answer keeps its measured count",
+          _row(_p2, "The Island")["players"] == 3, _row(_p2, "The Island"))
+    check("the relay still remembers the quiet map's last count",
+          _p2["by_map"].get("Ragnarok") == 2, _p2["by_map"])
+    check("the in-game summary leaves the quiet map out",
+          _p2["summary"].startswith("3 survivors") and "Ragnarok" not in _p2["summary"],
+          _p2["summary"])
+    check("and the web UI's snapshot gives the same total as the relay's own",
+          _p2["snap"][1] == _p2["total"] == 3, _p2["snap"])
+
+    check("with no map answering the total is unknown, not zero and not remembered",
+          _p3["total"] is None and _p3["status"]["total"] is None, _p3["total"])
+    check("the page shows a dash for it",
+          "Players online</div><div class=v>-</div>" in _p3["html"])
+    check("and every row is a dash",
+          _p3["html"].count("DOWN</td><td class=num>-</td>") == 2)
+    check("the summary says it cannot tell", "cannot tell" in _p3["summary"],
+          _p3["summary"])
+
+    check("when the maps answer again the total is measured again",
+          _p4["total"] == 5 and _p4["status"]["total"] == 5
+          and _row(_p4, "Ragnarok")["players"] == 2, _p4["status"])
+
+    # A join while nothing has answered: the welcome goes out, a population line built
+    # on a remembered count does not.
+    _gr.map_up = {"The Island": False, "Ragnarok": False}
+    _gr.online_total = _gr.measured_total()
+    del _sent[:]
+    asyncio.run(_gr.presence("The Island", "Zed", "joined"))
+    check("a joining player is not whispered a count nobody measured",
+          _sent and not any("survivor" in c or "cannot tell" in c for _, c in _sent),
+          _sent)
+    _gr.map_up = {"The Island": True, "Ragnarok": False}
+    _gr.online_total = _gr.measured_total()
+    del _sent[:]
+    asyncio.run(_gr.presence("The Island", "Yan", "joined"))
+    check("and is whispered only the maps that answered",
+          "3 survivors" in _sent[-1][1] and "Ragnarok" not in _sent[-1][1], _sent)
+
+    # The setting that switches the poller on, switched off: no pass, no numbers.
+    bot.ONLINE_POLL_SECONDS = 0
+    _pass["n"] = 0
+    del _seen[:]
+    _off, _offsleep = _ghost_relay()
+    asyncio.run(_ghost_run(_off, _offsleep))
+    check("with the poller off nothing is polled and the total stays unknown",
+          _seen == [] and _off.online_total is None and _off.status_data()["total"] is None,
+          [_seen, _off.online_total])
+    check("and the page says so with a dash",
+          "Players online</div><div class=v>-</div>" in _off.status_html())
+finally:
+    bot.SERVERS, bot.rcon, bot.ONLINE_POLL_SECONDS = _g_servers, _g_rcon, _g_poll
+    bot.WELCOME_ENABLED = _g_welcome
+    bot.LIVE = _g_live
+
+
 # ---------------------------------------------------------------- bot.main
 
 _real_df = bot.discord_forever
