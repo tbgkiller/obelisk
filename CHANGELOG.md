@@ -7,6 +7,49 @@ ASA cluster, and the private history of that cluster is not part of this repo. T
 reasoning worth keeping from that development is recorded below, because the decisions
 explain why the code looks the way it does.
 
+### The design language
+
+`docs/DESIGN.md` is the spec for how the web UI looks and reads: what each colour means,
+the token values, the components, and the voice. The stylesheet in `obelisk/ui.py` now
+draws every colour from tokens declared once at its top.
+
+What changed on the page: a lighter night-blue ground and a cyan main button, both taken
+from the icon; 15px text; fixed-width labels and numbers; sections with a title strip;
+settings rows with the label beside the field; striped tables; a visible keyboard focus
+ring; and borders and small text that meet a contrast floor they did not before.
+
+Colour now means one thing. The cyan is the main button and nothing else: the step in
+progress, a running activity row, the "changed" tag and the setup steps no longer borrow
+it. Under Apply, "players are online" is drawn as a refusal and "a map did not answer" as
+an unknown; both used to be the red of a fault.
+
+Every message now opens with the word for its kind - "Not applied.", "Broken.",
+"Unknown.", "Done." - so the kind does not rest on the colour of its box. Each of about
+ninety messages was read and given its real kind on the way: an available update, a
+missing admin password and a rejected setting are no longer drawn as faults, a version
+check that failed is an unknown rather than a footnote, and a finished action says
+"Done." in green.
+
+A page has one filled button. Every plain button used to be filled, so the Cluster page
+with a change waiting offered three and the Data page five. The rest are now an outline
+(a section's own main action) or underlined text. On the Cluster page the plan's Launch
+steps back to an outline whenever the pending panel is showing its Apply now.
+
+The relay's standalone status page follows the same language. A map that is not
+answering now shows a dash for its player count rather than the last number read.
+
+The Activity feed is a ruled list. Each row says what kind it is in a word with a shaped
+mark - Done, Broken, Refused, Unknown - where it used to print Discord's emoji and lean
+on the colour of a left edge. The verdict still comes from the one icon table the
+channel reads.
+
+Six small things the comparison asked for that needed no new machinery: a count of
+waiting changes on the Cluster tab, a footer with the build, the background jobs and the
+last backup, the running value under a setting whose change is waiting, the game default
+under a setting that differs from it, a count of unsaved edits beside Save, and a copy
+button beside the command the setup steps ask for. `docs/DESIGN.md` section 7 lists the
+rest, and what each of them would need.
+
 ### The settings engine
 
 Every setting is declared once with a label, help text, type, range and target. The admin

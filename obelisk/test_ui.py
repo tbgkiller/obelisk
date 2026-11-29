@@ -1354,6 +1354,57 @@ check("and the feed carries detail the channel deliberately leaves out",
 check("while the channel says where the rest is",
       "Activity page" in _ann.format_for_discord(_item))
 
+# ---- a row says what kind it is in a word, not an emoji and not a colour
+#
+# The feed printed Discord's icons. docs/DESIGN.md keeps emoji out of the UI and wants
+# the kind said in a word, with the same shaped mark the map table uses. The verdict
+# still comes from announce.ICONS - one dict, read by both surfaces - so this page and
+# the channel cannot come to disagree about whether something worked.
+def _ev(event, level="info"):
+    return ui.event_rows([{"id": 1, "event": event, "text": "t", "fields": "",
+                           "level": level, "at": 0, "detail": ""}])
+
+
+for _event, _level, _cls, _word in (
+        ("cluster.stop.done", "info", "ev good", "Done"),
+        ("backup.failed", "error", "ev err", "Broken"),
+        ("ark.apply_refused", "warning", "ev held", "Refused"),
+        ("cloud.push_unconfigured", "warning", "ev held", "Not set up"),
+        ("bans.ban_partial", "warning", "ev held", "Partly done"),
+        ("relay.relaunch_waiting", "warning", "ev held", "Waiting"),
+        ("relay.restarting", "warning", "ev held", "Warning"),
+        ("world.unchecked", "warning", "ev unk", "Unknown"),
+        ("ark.apply_start", "info", "ev", "Started"),
+        ("ark.phase", "info", "ev", "Working")):
+    check("%s reads as %r" % (_event, _word),
+          ui.event_kind(_event, _level) == (_cls, _word)
+          and ('<div class="%s">' % _cls) in _ev(_event, _level)
+          and ("<span class=evkind>%s</span>" % _word) in _ev(_event, _level),
+          (ui.event_kind(_event, _level), _ev(_event, _level)[:200]))
+check("a plain note carries no word: nothing to flag needs no label",
+      ui.event_kind("settings.note") == ("ev", "") and "evkind" not in _ev("settings.note"),
+      _ev("settings.note"))
+check("an error nobody has classified is still drawn as one",
+      ui.event_kind("something.new", "error") == ("ev err", "Broken"),
+      ui.event_kind("something.new", "error"))
+check("and a warning nobody has classified is not drawn as news",
+      ui.event_kind("something.new", "warning") == ("ev held", "Warning"),
+      ui.event_kind("something.new", "warning"))
+_all_rows = "".join(_ev("x." + _t, "info") for _t in _ann.ICONS)
+check("no icon from the channel is printed in the feed",
+      not [i for i in set(_ann.ICONS.values()) if i in _all_rows],
+      [i for i in set(_ann.ICONS.values()) if i in _all_rows])
+check("while the channel still gets its icon",
+      _ann.format_for_discord({"event": "backup.failed", "text": "t", "fields": "",
+                               "detail": ""}).startswith(_ann.ICONS["failed"]),
+      _ann.format_for_discord({"event": "backup.failed", "text": "t", "fields": "",
+                               "detail": ""}))
+check("every kind of row that has a word also has a mark of its own shape",
+      all((".ev.%s .evkind::before{" % c) in ui.CSS for c in ("good", "err", "held", "unk")),
+      "a row kind has no mark")
+check("a row is not drawn with the message box's rules by accident",
+      "ev warn" not in _all_rows + _ev("a.refused", "warning"),
+      "a feed row still carries the .warn class")
 check("an error is styled as one rather than reading like news",
       "ev err" in ui.event_rows([{"id": 1, "event": "x.failed", "text": "t",
                                   "fields": "", "level": "error", "at": 0,
@@ -1384,6 +1435,9 @@ check("a job with no total gets no invented bar - the backup lesson, again",
 check("a feed with only a running job still renders rather than saying nothing happened",
       "Prime in progress" in ui.render_events(
           [], jobs={"Prime": {"state": "running", "step": "downloading"}}))
+check("something in progress is neutral, bar included",
+      "<span class=evkind>Working</span>" in _bz
+      and ".evbar div{height:100%;background:var(--ink-muted)" in ui.CSS, _bz)
 
 
 # ---- the dashboard: the same facts as the channel, as a picture
@@ -1766,6 +1820,184 @@ _pp3 = ui.render_pending(_pend.rows(_pst), players=(0, {}, [("genesis", "timeout
 check("and so is a map that did not answer - silence is not empty",
       "did not answer" in _pp3, _pp3[-500:])
 
+# ---- neither of those is a fault, and neither is drawn as one
+#
+# Both were red. Red is "broken", and nothing here is: players being online is a reason
+# to hold off, and a map that did not answer is an unknown. docs/DESIGN.md gives each
+# its own colour, and a refusal that looks like a failure sends somebody to the logs.
+check("players online is a refusal, not a fault",
+      "<div class=warn><b class=kind>Careful.</b> 3 player(s) are online" in _pp2 and "class=problem" not in _pp2,
+      _pp2[-500:])
+check("a map that did not answer is an unknown, not a fault",
+      "<div class=unsure><b class=kind>Unknown.</b> 1 map(s) did not answer" in _pp3 and "class=problem" not in _pp3,
+      _pp3[-500:])
+check("and the unknown has a look of its own", "\n.unsure{" in ui.CSS, "no .unsure rule")
+
+# ---- the stylesheet draws from the tokens and nowhere else
+#
+# It held 54 distinct colours, several of them for the same job. The tokens are declared
+# once at the top; a literal colour anywhere after that is the drift starting again.
+import re as _re
+_tokens_end = ui.CSS.index("--mono:")
+_stray = sorted(set(_re.findall(r"#[0-9a-fA-F]{3,8}\b", ui.CSS[_tokens_end:])))
+check("no literal colour outside the token block", not _stray, _stray)
+check("the main action colour is used by the button and nothing else",
+      ui.CSS[_tokens_end:].count("var(--action)") == 1,
+      ui.CSS[_tokens_end:].count("var(--action)"))
+
+# ---- the page shell says how many changes are waiting, and how the instance is
+#
+# Two of the things docs/DESIGN.md proposed that need nothing the app does not already
+# know: the number of queued changes, on the tab where they are applied, and a footer
+# line with the build, the background jobs and the last backup.
+_shell0 = ui.page("Settings", "", "/admin")
+_shell2 = ui.page("Settings", "", "/admin", waiting=2)
+_shell1 = ui.page("Settings", "", "/admin", waiting=1)
+check("with nothing waiting the Cluster tab is just its name",
+      '<a href="/admin/cluster">Cluster</a>' in _shell0 and "class=cnt" not in _shell0,
+      _from(_shell0, "<nav>")[:200])
+check("with changes waiting it carries the count",
+      '<a href="/admin/cluster">Cluster<span class=cnt title="2 changes waiting to be '
+      'applied">2</span></a>' in _shell2, _from(_shell2, "<nav>")[:260])
+check("one change is not called changes",
+      'title="1 change waiting to be applied">1</span>' in _shell1,
+      _from(_shell1, "<nav>")[:260])
+check("and no other tab gets it", _shell2.count("class=cnt") == 1, _shell2.count("class=cnt"))
+check("the footer is only the name unless it is handed a line",
+      "<div class=foot>Obelisk</div>" in _shell0, _shell0[-200:])
+_fl = ui.foot_line("302b1219abcdef", 0, 0.0 + 86400 * 20000)
+check("the footer line names the build", _fl.startswith("302b121 "), _fl)
+check("says the background jobs are well when none has reported",
+      "no background job is failing" in _fl and "footbad" not in _fl, _fl)
+check("and when the last backup was", "last backup " in _fl, _fl)
+check("a failing job is counted, and not left in the footer's grey",
+      "<b class=footbad>2 background jobs failing</b>" in ui.foot_line("", 2, None)
+      and ".footbad{color:var(--broken)}" in ui.CSS, ui.foot_line("", 2, None))
+check("one failing job is not called jobs",
+      "1 background job failing<" in ui.foot_line("", 1, None), ui.foot_line("", 1, None))
+check("no backup is said in as many words, not left out",
+      ui.foot_line("", 0, None).endswith("no backup yet"), ui.foot_line("", 0, None))
+check("the line reaches the page",
+      "<div class=foot>Obelisk %s</div>" % _fl in ui.page("x", "", foot=_fl),
+      ui.page("x", "", foot=_fl)[-300:])
+check("a build id is escaped on its way in",
+      "<" not in ui.foot_line("<b>x", 0, None).split(" ")[0], ui.foot_line("<b>x", 0, None))
+
+# ---- a settings row says what is running and what the default is
+#
+# A field showing a queued value said only "pending"; the value the servers were
+# still using was nowhere on the page. And the game's default for a changed field was
+# in a tooltip, which a phone does not have.
+_int_s = next(x for x in SETTINGS if x["type"] == "int")
+_wait_row = ui._field(_int_s, 30, False, pending_value=45)
+check("a field with a change waiting shows the value that was asked for",
+      'value="45"' in _wait_row, _wait_row[:400])
+check("and says what is still running",
+      "Running now: <code>30</code>. This change is waiting to be applied." in _wait_row,
+      _wait_row[-400:])
+check("a field with nothing waiting says nothing of the kind",
+      "Running now" not in ui._field(_int_s, 30, False), ui._field(_int_s, 30, False)[-300:])
+check("nor does one whose queued value is what is running",
+      "Running now" not in ui._field(_int_s, 30, False, pending_value=30),
+      ui._field(_int_s, 30, False, pending_value=30)[-300:])
+_def_s = next(x for x in SETTINGS if x.get("default_known") and x["type"] in ("int", "float"))
+_off_default = _def_s["default"] + 1
+_chg_row = ui._field(_def_s, _off_default, False)
+check("a field that differs from the game's default says what the default is",
+      "The game default is <code>%s</code>." % ui._e(_def_s["default"]) in _chg_row,
+      _chg_row[-400:])
+check("and one that matches it does not",
+      "The game default is" not in ui._field(_def_s, _def_s["default"], False),
+      ui._field(_def_s, _def_s["default"], False)[-300:])
+_pw_s = next(x for x in SETTINGS if x["type"] == "password")
+_pw_row = ui._field(_pw_s, "hunter2", False, pending_value="hunter3")
+check("a secret is never printed beside its box, running or default",
+      "hunter2" not in _pw_row and "hunter3" not in _pw_row
+      and "Running now" not in _pw_row and "The game default is" not in _pw_row, _pw_row)
+
+# ---- unsaved edits are counted beside Save, and typed commands can be copied
+check("the settings toolbar has a place to say what is not saved yet",
+      "<span class=unsaved id=unsaved role=status></span>" in html_settings
+      and html_settings.index("id=unsaved") < html_settings.index(">Save changes<"),
+      _window(html_settings, "id=unsaved", 200))
+check("and the script that fills it counts fields against what the page loaded with",
+      'getElementById("unsaved")' in ui.SETTINGS_JS and "dataset.was" in ui.SETTINGS_JS
+      and "not saved" in ui.SETTINGS_JS, "no unsaved counter")
+check("the setup steps carry the copy script",
+      ui.COPY_JS in render_setup() and ui.COPY_JS in render_setup(False),
+      "the copy script is missing")
+check("which only says copied once the copy has happened, and says what to do if not",
+      "done(true)" in ui.COPY_JS and "select it and copy by hand" in ui.COPY_JS
+      and "isSecureContext" in ui.COPY_JS and "execCommand('copy')" in ui.COPY_JS,
+      "the copy script does not report its own result")
+check("and the button it adds is not a filled one",
+      "b.className='copy'" in ui.COPY_JS and "\nbutton.copy,button.copy:hover{" in ui.CSS,
+      "no button.copy rule")
+
+# ---- one filled button to a page
+#
+# Every plain <button> was filled, so a page with four forms had four answers to "what
+# do I press". A button with no class is the filled one; `second` is an outline and
+# `ghost` is underlined text. The count that matters is per page, so a section that is
+# not its page's main action must not carry a filled button at all.
+def _filled(page):
+    return _re.findall(r"<button(?![^>]*\bclass=)[^>]*>([^<]*)", page)
+
+
+check("setup has one, and it is the way in", _filled(render_setup()) == ["Continue"],
+      _filled(render_setup()))
+check("so does sign-in", _filled(render_setup(False)) == ["Sign in"],
+      _filled(render_setup(False)))
+check("the settings page's is Save, and the password form under it is not competing",
+      _filled(render_settings(st, signin=ui.render_signin_settings(False)))
+      == ["Save changes"],
+      _filled(render_settings(st, signin=ui.render_signin_settings(False))))
+check("the pending panel's is Apply now", _filled(_pp) == ["Apply now"], _filled(_pp))
+check("the plan carries the page's button when nothing else does",
+      len(_filled(render_cluster(st, plan))) == 1, _filled(render_cluster(st, plan)))
+check("and steps back to an outline when the pending panel has it",
+      _filled(render_cluster(st, plan, main_action=False)) == []
+      and "<button class=second type=submit formaction=\"/admin/launch\""
+      in render_cluster(st, plan, main_action=False),
+      _filled(render_cluster(st, plan, main_action=False)))
+check("the update panel has none: it is never its page's main action",
+      _filled(_p) == [], _filled(_p))
+check("the outline has a look of its own", "\nbutton.second,button.second:hover{" in ui.CSS,
+      "no button.second rule")
+
+# ---- every message opens with the word for its kind
+#
+# A box that is only amber or only red says which kind it is to somebody who can tell
+# the colours apart and to nobody else. Each message says it in a word as well, and
+# this reads the source for one that does not - a new message is written as a literal
+# far more often than through say(), so that is where it has to be caught.
+import os as _os
+_here = _os.path.dirname(_os.path.abspath(__file__))
+_bare = []
+for _name in ("ui.py", "app.py"):
+    with open(_os.path.join(_here, _name), encoding="utf-8") as _fh:
+        _src = _fh.read()
+    for _m in _re.finditer(r'<div class=\\?"?(note|warn|problem|unsure|finished|staged)\\?"?'
+                           r'( id=\w+)?>', _src):
+        if not _src[_m.end():].startswith("<b class=kind>"):
+            _bare.append("%s:%d" % (_name, _src.count("\n", 0, _m.start()) + 1))
+check("no message is written without its kind word", not _bare, _bare)
+check("say() puts the word first",
+      ui.say("refused", "nothing was changed", "Not applied")
+      == "<div class=warn><b class=kind>Not applied.</b> nothing was changed</div>",
+      ui.say("refused", "nothing was changed", "Not applied"))
+check("and the five kinds each have a box of their own",
+      sorted(c for c, _w in ui.KINDS.values()) == ["finished", "note", "problem", "unsure", "warn"]
+      and all(("\n.%s{" % c) in ui.CSS for c, _w in ui.KINDS.values()),
+      sorted(ui.KINDS.values()))
+check("a refusal passed as a plain sentence is escaped, and still gets its word",
+      ui.warn_block("<b>x</b>") == "<div class=warn><b class=kind>Not done.</b> &lt;b&gt;x&lt;/b&gt;</div>",
+      ui.warn_block("<b>x</b>"))
+check("keyboard focus has a ring", ":focus-visible{outline:2px solid var(--focus)" in ui.CSS,
+      "no focus rule")
+check("a moving bar holds still for anyone who asked for less motion",
+      "prefers-reduced-motion" in ui.CSS, "no reduced-motion rule")
+
 _pp4 = ui.render_pending([], primed={"build": "25200000", "running": "25117056"})
 check("a staged update rides in the same batch", "ARK build" in _pp4 and
       "25200000" in _pp4, _pp4)
@@ -2111,8 +2343,8 @@ check("and that this is an unanswered question, not an answer",
       "no map answered" in _blackout, _blackout[:400])
 check("warning the operator before they restart something that was fine",
       "before restarting anything" in _blackout, _blackout[:400])
-check("in amber, because something is wrong rather than quiet",
-      "<div class=warn>" in _blackout, _blackout[:200])
+check("as an unknown, because something is wrong rather than quiet",
+      "<div class=unsure><b class=kind>Unknown.</b>" in _blackout, _blackout[:200])
 check("the rows are all dashes underneath it",
       _blackout.count("&mdash;</td>") == 3, _blackout.count("&mdash;</td>"))
 
@@ -2125,7 +2357,7 @@ check("a measured empty cluster still reports zero",
 check("across the maps it measured", "across 3 maps" in _reallyempty,
       _reallyempty[:400])
 check("and stays a quiet note, not a warning",
-      '<div class="note">' in _reallyempty, _reallyempty[:200])
+      '<div class=note><b class=kind>Note.</b>' in _reallyempty, _reallyempty[:200])
 
 # ---- the dash explains itself
 check("the dash carries a tooltip", 'title="' in _live, _live[:800])
@@ -2155,7 +2387,8 @@ check("and the short end is unchanged",
 _stale = ui.render_status(_ST, players=dict(_PL, age=7200))
 check("a count much older than its poll says so rather than sitting there",
       "out of date" in _stale, _stale[:400])
-check("and is shown as a warning", '<div class="warn">' in _stale, _stale[:200])
+check("and is shown as an unknown, in as many words",
+      '<div class=unsure><b class=kind>Out of date.</b>' in _stale, _stale[:200])
 check("a fresh count is not nagged about",
       "out of date" not in _live, _live[:400])
 
@@ -2509,7 +2742,7 @@ check("the question is the row's own, not a banner",
       "<div class=warn>" not in _confirm and "class=whoflag" in _confirm,
       _confirm[:200])
 check("and it is styled as a question rather than a fault",
-      ".whorow.asking{border-color:#7d642f" in ui.CSS,
+      ".whorow.asking{border-color:var(--refused-border)" in ui.CSS,
       "asking rows are not marked")
 check("the way through carries the same three fields back",
       all(('name=%s value=' % f) in _confirm for f in ("map", "name", "netid")),
@@ -2530,14 +2763,14 @@ check("talking to somebody and removing them are not the same button",
 check("neither is a plain ghost button any more",
       "class=ghost" not in _from(_kick_who, "<div class=whoroster>"),
       _from(_kick_who, "<div class=whoroster>")[:400])
-for _cls, _mark in (("whoact", "border:1px solid #303845"),
-                    ("whoact.bite", "border-color:#7d642f"),
-                    ("whoact.worst", "border-color:#7d2f2f")):
+for _cls, _mark in (("whoact", "border:1px solid var(--border-control)"),
+                    ("whoact.bite", "border-color:var(--refused-border)"),
+                    ("whoact.worst", "border-color:var(--broken-border)")):
     check(".%s is styled deliberately" % _cls, (".%s{" % _cls) in ui.CSS, _cls)
 check("kick is not the same colour as send",
-      ".whoact.bite{border-color:#7d642f" in ui.CSS, "bite is not amber")
+      ".whoact.bite{border-color:var(--refused-border)" in ui.CSS, "bite is not amber")
 check("and the heaviest weight is defined and waiting for Ban",
-      ".whoact.worst{border-color:#7d2f2f" in ui.CSS, "no weight left for ban")
+      ".whoact.worst{border-color:var(--broken-border)" in ui.CSS, "no weight left for ban")
 check("which is the three-colour rule the rest of the page keeps",
       _in_order(ui.CSS, ".whoact{", ".whoact.bite{", ".whoact.worst{"), "out of order")
 
@@ -3516,7 +3749,7 @@ _ccheck("a world the integrity check found damaged says so beside the world line
       < _dmgw.index("</fieldset>", _dmgw.index("<fieldset id=console>")),
       _window(_dmgw, "World file", 700))
 _ccheck("in red, because the map is down over it",
-      "<div class=problem>" + _ui.WORLD_DAMAGED in _dmgw,
+      "<div class=problem><b class=kind>Broken.</b> " + _ui.WORLD_DAMAGED in _dmgw,
       _window(_dmgw, "World file", 700))
 _ccheck("and a world that is not held damaged says nothing of the kind",
       _ui.WORLD_DAMAGED not in _with_world)
@@ -3567,11 +3800,13 @@ _ccheck("without telling the operator to reload, which would delete the verdict"
 # An amber at the head of this page is about a screen above the box, and a console the
 # operator lands on looks identical to the one they pressed Send on.
 _refused = _mapc(refusal="Type a command first - nothing was sent to The Island.")
+_ccheck("a map's page has no filled button: nothing on it is the one thing to press",
+      _filled(_refused) == [], _filled(_refused))
 _ccheck("a refusal draws inside the console box",
       "Type a command first" in _from(_refused, "<fieldset id=console>"),
       _window(_refused, "id=console", 600))
 _ccheck("in the amber that means nothing happened and nothing broke",
-      "<div class=warn>Type a command first" in _refused,
+      "<div class=warn><b class=kind>Not sent.</b> Type a command first" in _refused,
       _window(_refused, "Type a command", 200))
 _ccheck("above the form it is asking to be corrected",
       _in_order(_from(_refused, "<fieldset id=console>"),

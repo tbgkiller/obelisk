@@ -219,7 +219,7 @@ try:
           _row(_p2, "Ragnarok")["players"] is None and not _row(_p2, "Ragnarok")["up"],
           _row(_p2, "Ragnarok"))
     check("the page shows that row as a dash",
-          "DOWN</td><td class=num>-</td>" in _p2["html"], _p2["html"][-900:])
+          "<td class=bad>Down</td><td class='num dash'>&mdash;</td>" in _p2["html"], _p2["html"][-900:])
     check("and the total card agrees with the rows",
           "Players online</div><div class=v>3</div>" in _p2["html"])
     check("the map that did answer keeps its measured count",
@@ -235,9 +235,9 @@ try:
     check("with no map answering the total is unknown, not zero and not remembered",
           _p3["total"] is None and _p3["status"]["total"] is None, _p3["total"])
     check("the page shows a dash for it",
-          "Players online</div><div class=v>-</div>" in _p3["html"])
+          "Players online</div><div class=v>&mdash;</div>" in _p3["html"])
     check("and every row is a dash",
-          _p3["html"].count("DOWN</td><td class=num>-</td>") == 2)
+          _p3["html"].count("<td class=bad>Down</td><td class='num dash'>&mdash;</td>") == 2)
     check("the summary says it cannot tell", "cannot tell" in _p3["summary"],
           _p3["summary"])
 
@@ -271,7 +271,7 @@ try:
           _seen == [] and _off.online_total is None and _off.status_data()["total"] is None,
           [_seen, _off.online_total])
     check("and the page says so with a dash",
-          "Players online</div><div class=v>-</div>" in _off.status_html())
+          "Players online</div><div class=v>&mdash;</div>" in _off.status_html())
 finally:
     bot.SERVERS, bot.rcon, bot.ONLINE_POLL_SECONDS = _g_servers, _g_rcon, _g_poll
     bot.WELCOME_ENABLED = _g_welcome
@@ -503,7 +503,7 @@ check("in amber, because nothing was touched", "class=warn" in _html, _html[:400
 check("and the buttons are still there to try again", "name=apply" in _html)
 _failed = dict(_job, refused=False, message="the cluster did not start")
 check("a failure part way is red, not amber",
-      "class=problem><b>Apply failed" in ui.render_pending(
+      "class=problem><b class=kind>Broken.</b> <b>Apply failed" in ui.render_pending(
           [{"label": "x", "map": "", "key": "x", "from": "1", "to": "2"}], job=_failed))
 
 _row = {"state": "running", "health": "starting", "says": "Generating the world",
@@ -559,6 +559,80 @@ check("one well past it says so",
 check("with no history the typical range is given",
       "6-16 min" in progress.expectation(600, None))
 check("nothing is said in the first minute", progress.expectation(30, 932.35) == "")
+
+
+# ---- the relay's own status page follows the design language
+#
+# It is switched off inside Obelisk, where the web UI has the port, so the only people
+# who see it are running the relay on its own - and it was the last page still drawn
+# from its own set of colours. It cannot import ui.py: this file has to run with only
+# the standard library beside it. So it repeats the token values, and this holds the
+# two copies together.
+import re as _re
+
+_ui_tokens = dict(_re.findall(r"(--[a-z-]+):([^;}]+)", ui.CSS[:ui.CSS.index("*{box-sizing")]))
+_bot_tokens = dict(_re.findall(r"(--[a-z-]+):([^;}]+)",
+                               bot.STATUS_CSS[:bot.STATUS_CSS.index("*{box-sizing")]))
+check("the status page declares tokens", len(_bot_tokens) >= 10, _bot_tokens)
+_drift = {k: (v, _ui_tokens.get(k)) for k, v in _bot_tokens.items()
+          if _ui_tokens.get(k) != v}
+check("and every one of them is the web UI's value", not _drift, _drift)
+_tok_end = bot.STATUS_CSS.index("*{box-sizing")
+_stray = sorted(set(_re.findall(r"#[0-9a-fA-F]{3,8}\b", bot.STATUS_CSS[_tok_end:])))
+check("with no literal colour below them", not _stray, _stray)
+
+_saved_servers = bot.SERVERS
+bot.SERVERS = {"The Island": ("h", 1), "Scorched Earth": ("h", 2), "Ragnarok": ("h", 3)}
+try:
+    _sr = bot.Relay()
+    _sr.map_up = {"The Island": True, "Scorched Earth": True, "Ragnarok": False}
+    # Ragnarok's 2 is the last count read before it stopped answering.
+    _sr.online_by_map = {"The Island": 4, "Scorched Earth": 0, "Ragnarok": 2}
+    _sr._stats_file = lambda: {}
+    _bare_pg = _sr.status_html()
+    _sr._stats_file = lambda: {
+        "The Island": {"mem": "13.1 GB", "mem_pct": 82, "restarts": 0},
+        "Scorched Earth": {"mem": "9.4 GB", "mem_pct": 47, "restarts": 2},
+        "Ragnarok": {"mem": "0 GB", "mem_pct": 0, "restarts": 5}}
+    _fed_pg = _sr.status_html()
+finally:
+    bot.SERVERS = _saved_servers
+
+
+def _page_row(page, name):
+    return page[page.index("<td>%s</td>" % name):].split("</tr>")[0]
+
+
+check("a map that answers says Up, in a word and a class that draws a mark",
+      "<td class=ok>Up</td>" in _page_row(_fed_pg, "The Island"), _page_row(_fed_pg, "The Island"))
+check("a map that does not says Down",
+      "<td class=bad>Down</td>" in _page_row(_fed_pg, "Ragnarok"), _page_row(_fed_pg, "Ragnarok"))
+check("and its remembered player count is not printed as if it were current",
+      "<td class='num dash'>&mdash;</td>" in _page_row(_fed_pg, "Ragnarok")
+      and ">2<" not in _page_row(_fed_pg, "Ragnarok"), _page_row(_fed_pg, "Ragnarok"))
+check("a measured zero is still a zero, dimmed",
+      "<td class='num zero'>0</td>" in _page_row(_fed_pg, "Scorched Earth"),
+      _page_row(_fed_pg, "Scorched Earth"))
+check("memory past three quarters is marked, not only coloured",
+      "<td class='num high'>13.1 GB" in _page_row(_fed_pg, "The Island")
+      and "td.high::before" in bot.STATUS_CSS, _page_row(_fed_pg, "The Island"))
+check("and so is a map that has been restarting",
+      "<td class='num high'>2</td>" in _page_row(_fed_pg, "Scorched Earth"),
+      _page_row(_fed_pg, "Scorched Earth"))
+check("with no stats feed the columns are unknown, not empty",
+      _page_row(_bare_pg, "The Island").count("<td class='num dash'>&mdash;</td>") == 2,
+      _page_row(_bare_pg, "The Island"))
+check("the page says why, opening with the word for its kind",
+      "<div class=msg><b class=kind>Not set up.</b> Memory and restart" in _bare_pg,
+      _bare_pg[-700:])
+check("and explains the dash wherever there is one",
+      "&mdash; means that number is not known" in _bare_pg
+      and "&mdash; means that number is not known" in _fed_pg, _fed_pg[-400:])
+check("and the total at the top counts only the maps that answered",
+      "Players online</div><div class=v>4</div>" in _fed_pg, _fed_pg[:900])
+check("the page still names itself and refreshes itself",
+      "<meta http-equiv=refresh content=30>" in _fed_pg
+      and "<h1>%s</h1>" % bot.CLUSTER_NAME in _fed_pg, _fed_pg[:300])
 
 
 print("\nFAILURES: %s" % fails if fails else "\nall relay tests passed")

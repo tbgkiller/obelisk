@@ -21,193 +21,289 @@ from . import cap as capctl
 from . import console as consolelib
 
 CSS = """
-:root{color-scheme:dark}
+/* The design language is docs/DESIGN.md. Every colour, corner and face below is one of
+   these tokens; a literal colour anywhere else in this sheet is a bug. */
+:root{color-scheme:dark;
+  --bg:#111c28;--surface:#192635;--surface-raised:#213142;--surface-sunk:#0b131c;
+  --border:#2c3d50;--border-control:#7388a0;
+  --ink:#e8edf2;--ink-soft:#c3cdd7;--ink-muted:#a3b1c0;--ink-faint:#97a5b4;
+  --action:#39c4ec;--action-hover:#7ad9f5;--on-action:#04202b;--focus:#7ad9f5;
+  --ok:#7fd18f;--ok-bg:#14301d;--ok-border:#2f7d45;
+  --refused:#ffc46b;--refused-bg:#2e2614;--refused-border:#7d642f;
+  --broken:#ff9d94;--broken-bg:#33181a;--broken-border:#b85353;
+  --unknown:#c9a0ff;--unknown-bg:#272040;--unknown-border:#7a67bd;
+  --radius-sm:3px;--radius-md:4px;
+  --sans:ui-sans-serif,system-ui,-apple-system,Segoe UI,Roboto,sans-serif;
+  --mono:ui-monospace,SFMono-Regular,Menlo,monospace}
 *{box-sizing:border-box}
-body{background:#12151a;color:#e6e9ef;font:14px/1.55 ui-sans-serif,system-ui,-apple-system,Segoe UI,Roboto,sans-serif;margin:0;padding:24px}
+body{background:var(--bg);color:var(--ink);font:15px/1.55 var(--sans);margin:0;padding:20px}
+/* One ring for keyboard focus, on every control. There was none: focus was whatever
+   the browser drew, which on these colours was close to nothing. */
+:focus-visible{outline:2px solid var(--focus);outline-offset:2px}
+code{font-family:var(--mono);font-size:.9em;background:var(--surface-sunk);padding:1px 5px;border-radius:var(--radius-sm)}
+pre code{background:none;padding:0}
 /* The tabs, the search and Save stay put. On a page that is 75 KB of settings, having
    to scroll back to the top to search or save is most of the work of using it. The
    header's real height goes into --topH so the toolbar can sit directly under it
    without anybody hardcoding a number that a longer title would break. */
-header.top{position:sticky;top:-24px;z-index:30;background:#12151a;
-  margin:-24px -24px 0;padding:24px 24px 0}
-header.top nav{margin-bottom:0;padding-bottom:10px}
+/* A band, not a floating title. The header sits inside .wrap, so its ground and the
+   line under it are painted with two spread shadows that reach the window's edges and
+   are clipped to the band's own height - no extra element, and nothing that can make
+   the page scroll sideways. */
+header.top{position:sticky;top:-20px;z-index:30;background:var(--surface);
+  margin:-20px -20px 10px;padding:20px 20px 0;
+  box-shadow:0 0 0 100vmax var(--surface),0 1px 0 100vmax var(--border);
+  clip-path:inset(0 -100vmax -1px -100vmax)}
+header.top nav{margin-bottom:0}
 .wrap{max-width:940px;margin:0 auto}
-h1{font-size:19px;margin:0 0 2px;letter-spacing:.3px}
-.sub{color:#8b94a3;font-size:12px;margin-bottom:20px}
-nav{display:flex;gap:16px;margin-bottom:22px;border-bottom:1px solid #262d38;padding-bottom:10px}
-nav a{color:#8b94a3;text-decoration:none;font-size:13px}
-nav a.on{color:#e6e9ef;font-weight:600}
-fieldset{background:#1a1f27;border:1px solid #262d38;border-radius:10px;padding:6px 16px 14px;margin:0 0 16px}
-legend{color:#8b94a3;font-size:11px;text-transform:uppercase;letter-spacing:.6px;padding:0 6px}
-.f{padding:12px 0;border-bottom:1px solid #20262f}
-.f:last-child{border-bottom:none}
+h1{font-size:26px;line-height:1.2;font-weight:700;margin:0 0 8px}
+.sub{color:var(--ink-muted);font-size:12px;margin-bottom:20px}
+nav{display:flex;gap:18px;flex-wrap:wrap;margin-bottom:22px}
+nav a{color:var(--ink-muted);text-decoration:none;font-size:13px;padding-bottom:9px;border-bottom:2px solid transparent}
+nav a.on{color:var(--ink);font-weight:600;border-bottom-color:var(--ink)}
+.cnt{font:700 11px/1.4 var(--mono);border:1px solid var(--border-control);border-radius:var(--radius-sm);padding:0 5px;margin-left:6px;color:var(--ink)}
+/* A section is a box with its title on a strip. The legend is floated so it stops
+   sitting on the border the way a legend does, and takes the full width instead. */
+fieldset{background:var(--surface);border:1px solid var(--border);border-radius:var(--radius-md);padding:0 16px 14px;margin:0 0 10px;min-width:0;overflow-x:auto}
+legend{float:left;width:calc(100% + 32px);margin:0 -16px 10px;padding:7px 16px;background:var(--surface-raised);
+  border-bottom:1px solid var(--border);border-radius:var(--radius-sm) var(--radius-sm) 0 0;
+  color:var(--ink);font:650 16px/1.3 var(--mono)}
+legend+*{clear:both}
+fieldset::after{content:"";display:block;clear:both}
 label{display:block;font-weight:600;margin-bottom:3px}
-.help{color:#8b94a3;font-size:12px;margin-top:5px;max-width:62ch}
-input[type=text],input[type=password],input[type=number],textarea,select{
-  background:#12151a;color:#e6e9ef;border:1px solid #303845;border-radius:7px;
+/* Settings rows: the label in its own right-aligned column, the control and its help
+   beside it, and stripes instead of rules. Only a row that opens with a label gets the
+   two columns - a row that opens with anything else has nothing to put in the first.
+   The stripes count visible rows, because the search hides rows with [hidden] and a
+   stripe pattern that counted those would break up as you type. */
+.f{padding:8px 0}
+fieldset .f{margin:0 -16px;padding:8px 16px}
+fieldset .f:nth-child(even of .f:not([hidden])){background:var(--surface-raised)}
+@supports not selector(:nth-child(1 of a)){fieldset .f{border-bottom:1px solid var(--border)}}
+.f[data-changed="1"]{box-shadow:inset 3px 0 0 var(--ink)}
+@media (min-width:641px){
+  .f:has(>label:first-child){display:grid;grid-template-columns:160px minmax(0,1fr);column-gap:20px}
+  .f:has(>label:first-child)>label:first-child{grid-column:1;grid-row:1 / span 12;text-align:right;padding-top:7px;margin:0}
+  .f:has(>label:first-child)>:not(label:first-child){grid-column:2}
+  .f:has(>label:first-child)>label:first-child .tag{display:block;width:max-content;margin:3px 0 0 auto}
+}
+.help{color:var(--ink-muted);font-size:12px;margin-top:5px;max-width:62ch}
+input[type=text],input[type=password],input[type=number],input[type=search],textarea,select{
+  background:var(--bg);color:var(--ink);border:1px solid var(--border-control);border-radius:var(--radius-md);
   padding:7px 10px;font:inherit;width:100%;max-width:460px}
-textarea{min-height:82px;font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:12.5px;max-width:100%}
-input[readonly]{background:#171b22;color:#8b94a3;border-style:dashed}
-.tag{display:inline-block;font-size:10px;text-transform:uppercase;letter-spacing:.6px;
-  background:#262d38;color:#8b94a3;border-radius:4px;padding:2px 6px;margin-left:8px;vertical-align:2px}
-button{background:#2f6feb;color:#fff;border:0;border-radius:7px;padding:9px 16px;font:inherit;font-weight:600;cursor:pointer}
-button.ghost{background:#262d38;color:#e6e9ef}
+input[type=number]{max-width:110px}
+::placeholder{color:var(--ink-muted);opacity:1}
+textarea{min-height:82px;font-family:var(--mono);font-size:13px;max-width:100%}
+input[readonly]{background:var(--surface);color:var(--ink-muted);border-style:dashed}
+.tag{display:inline-block;font:600 10px/1.4 var(--mono);text-transform:uppercase;letter-spacing:.7px;
+  background:var(--border);color:var(--ink-muted);border-radius:var(--radius-sm);padding:2px 6px;margin-left:8px;vertical-align:2px}
+button{background:var(--action);color:var(--on-action);border:0;border-radius:var(--radius-md);padding:9px 16px;font:inherit;font-weight:600;cursor:pointer}
+button:hover{background:var(--action-hover)}
+/* The cyan is the main action and nothing else, so the second button in a row is
+   underlined text: the filled one is then the only button-shaped thing beside it. */
+button.ghost,button.ghost:hover{background:none;color:var(--ink);padding:9px 6px;text-decoration:underline;text-underline-offset:3px}
+/* Three weights. Filled is the one main action on a page. An outline is a section's own
+   main action when the page's filled button is somewhere else - on the Data page the
+   backup button is filled, so inspecting an archive and connecting a cloud are
+   outlined. Underlined text is the rest. Two filled buttons on one page is two answers to "what do I press". */
+button.second,button.second:hover{background:none;color:var(--ink);box-shadow:inset 0 0 0 1px var(--border-control)}
+button.second:hover{box-shadow:inset 0 0 0 1px var(--ink)}
+button.copy,button.copy:hover{background:none;color:var(--ink-soft);font:11px/1.5 var(--mono);padding:0 5px;
+  border-radius:var(--radius-sm);box-shadow:inset 0 0 0 1px var(--border-control)}
 button:disabled{opacity:.45;cursor:not-allowed}
-table{width:100%;border-collapse:collapse;background:#1a1f27;border:1px solid #262d38;border-radius:10px;overflow:hidden}
-th{text-align:left;font-size:11px;text-transform:uppercase;letter-spacing:.6px;color:#8b94a3;padding:9px 13px;border-bottom:1px solid #262d38}
-td{padding:9px 13px;border-bottom:1px solid #20262f}
-tr:last-child td{border-bottom:none}
-.num{text-align:right;font-variant-numeric:tabular-nums}
+table{width:100%;border-collapse:separate;border-spacing:0;background:var(--surface);border:1px solid var(--border);border-radius:var(--radius-md);overflow:hidden}
+th{text-align:left;font:600 11px/1.4 var(--mono);text-transform:uppercase;letter-spacing:.7px;color:var(--ink);background:var(--surface-raised);padding:6px 12px;border-bottom:1px solid var(--border)}
+td{padding:4px 12px}
+tr:nth-child(odd)>td{background:var(--surface-raised)}
+.num{text-align:right;font-family:var(--mono);font-variant-numeric:tabular-nums}
+.num button{font-family:var(--sans)}
+/* A zero is a number nobody needs to read. Dimming it is what lets the one map with
+   people on it stand out of ten. */
+td.zero{color:var(--ink-faint)}
+/* What a map is doing, with a shape as well as a colour: a circle for serving, a
+   square for failing. The colour alone was the only thing telling them apart. */
+td.ok,td.bad{font-weight:600}
+td.ok{color:var(--ok)}
+td.bad{color:var(--broken)}
+td.ok::before,td.bad::before{content:"";display:inline-block;width:8px;height:8px;margin-right:7px;background:currentColor}
+td.ok::before{border-radius:50%}
+td.bad::before{border-radius:1px}
 .maps{display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:8px;margin:4px 0 8px}
-.maps label{display:flex;gap:9px;align-items:center;background:#12151a;border:1px solid #303845;
-  border-radius:8px;padding:9px 11px;font-weight:500;cursor:pointer;margin:0}
+.maps label{display:flex;gap:9px;align-items:center;background:var(--bg);border:1px solid var(--border-control);
+  border-radius:var(--radius-md);padding:9px 11px;font-weight:500;cursor:pointer;margin:0}
 .presets{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:6px}
-.note,.problem,.warn{border-radius:8px;padding:10px 13px;margin:10px 0;font-size:13px}
-.note{background:#1d2530;color:#a9b4c4;border:1px solid #2b3542}
+/* A message is a tinted box with its sentence in the ordinary text colour. The kind is
+   carried by the box and by the word it opens with - "Not applied.", "Broken.",
+   "Unknown." - which say() and the literals in this file put there. Colour is never
+   the only thing saying which. */
+.note,.problem,.warn,.unsure,.finished{border-radius:var(--radius-md);padding:10px 13px;margin:10px 0;font-size:13px;color:var(--ink)}
+.finished{background:var(--ok-bg);border:1px solid var(--ok-border)}
+.note{background:var(--surface-raised);border:1px solid var(--border)}
+.unsure{background:var(--unknown-bg);border:1px solid var(--unknown-border)}
+.kind{font-weight:700;margin-right:4px;color:var(--ink-muted)}
+.warn>.kind{color:var(--refused)}
+.problem>.kind{color:var(--broken)}
+.unsure>.kind{color:var(--unknown)}
+.finished>.kind,.staged>.kind{color:var(--ok)}
 /* Three states, three colours - the same rule the version panel keeps. Amber is
    "this is not set up", which is neither the grey of a thing that worked nor the
    red of a thing that broke. Collapsing it into either one is how a cloud nobody
    ever connected reads as an outage, or as a completed upload. */
-.warn{background:#2a2519;color:#e8c37a;border:1px solid #4a3f22}
+.warn{background:var(--refused-bg);color:var(--ink);border:1px solid var(--refused-border)}
 /* Who's online. Its own names, not .chip - the mods panel defines .chip later in
    this same sheet at equal specificity, so the rules here were being overridden
    and player names were quietly inheriting a mod's look. It also owns .chip.ok,
    .bad, .new and .unk, which is the exact vocabulary per-player state will want
    once there are buttons on these rows. */
 .whoroster{margin:2px 0 4px}
-.whomap{margin:12px 0 4px;font-size:12px;color:#8b94a3;letter-spacing:.3px;text-transform:uppercase}
+.whomap{margin:12px 0 4px;font-size:12px;color:var(--ink-muted);letter-spacing:.3px;text-transform:uppercase}
 .whomap:first-child{margin-top:2px}
 /* Every other multi-item flex row on this page wraps - the presets, the stepper,
    the mod chips, the toolbar. These did not, and a long name beside a text field
    and three buttons has no give at all. */
-.whorow{display:flex;flex-wrap:wrap;align-items:center;gap:10px;padding:6px 10px;margin:3px 0;background:#12151a;border:1px solid #232b36;border-radius:8px}
-.whoname{font-weight:500;color:#e6e9ef}
+.whorow{display:flex;flex-wrap:wrap;align-items:center;gap:10px;padding:6px 10px;margin:3px 0;background:var(--bg);border:1px solid var(--border);border-radius:var(--radius-md)}
+.whoname{font-weight:500;color:var(--ink)}
 .whoacts{margin-left:auto;display:flex;flex-wrap:wrap;gap:6px;align-items:center;justify-content:flex-end}
-.whonote{padding:6px 10px;margin:3px 0;font-size:12px;color:#8b94a3}
-.whorow.quiet{border-style:dashed;color:#8b94a3}
-.whorow.asking{border-color:#7d642f;background:#1b1710}
-.whoflag{font-size:11px;color:#8b94a3}
+.whonote{padding:6px 10px;margin:3px 0;font-size:12px;color:var(--ink-muted)}
+.whorow.quiet{border-style:dashed;color:var(--ink-muted)}
+.whorow.asking{border-color:var(--refused-border);background:var(--refused-bg)}
+.whoflag{font-size:11px;color:var(--ink-muted)}
 .whoform{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin:0}
 .whoform input{font-size:12px;padding:4px 8px;width:170px;min-width:120px;flex:1 1 120px;margin:0}
 /* The by-id field is the one control here that is not about a row, so it gets
    the space a form gets rather than sitting in the list. */
-.whoform.byid{margin-top:10px;padding-top:10px;border-top:1px solid #232b36}
+.whoform.byid{margin-top:10px;padding-top:10px;border-top:1px solid var(--border)}
 .jump{display:flex;flex-wrap:wrap;gap:14px;margin:0 0 12px;font-size:12px}
-.jump a{color:#8b94a3;text-decoration:none;border-bottom:1px dotted #303845}
+.jump a{color:var(--ink-muted);text-decoration:none;border-bottom:1px dotted var(--border-control)}
 /* The map name in the running table is a link, and with no rule of its own it
    rendered as the browser default: blue, underlined, and purple once visited -
    which on a dark page reads as a bug, and gives a table cell a colour that
    changes meaninglessly depending on where somebody has clicked before. */
-.maplink{color:#e6e9ef;text-decoration:none;border-bottom:1px dotted #3d4757}
-.maplink:visited{color:#e6e9ef}
-.maplink:hover{border-bottom-color:#8b94a3}
-.jump a:hover{color:#e6e9ef}
+.maplink{color:var(--ink);text-decoration:none;border-bottom:1px dotted var(--border-control)}
+.maplink:visited{color:var(--ink)}
+.maplink:hover{border-bottom-color:var(--ink-muted)}
+.jump a:hover{color:var(--ink)}
 /* Four pages became four sections and nothing on the page said so: eight
    fieldsets in a row, no heading between them, and Mods reading as the tail of
    Restore. The rule is the seam; the heading says which section you are in and
    matches the jump link that brings you here. */
-.area{border-top:1px solid #232b36;margin-top:26px;padding-top:6px}
+.area{border-top:1px solid var(--border);margin-top:26px;padding-top:6px}
 .area:first-of-type{border-top:0;margin-top:0}
-.areah{margin:0 0 10px;font-size:13px;letter-spacing:.4px;text-transform:uppercase;color:#8b94a3;font-weight:600}
+.areah{margin:0 0 10px;font-size:13px;letter-spacing:.4px;text-transform:uppercase;color:var(--ink-muted);font-weight:600}
 .whoform.byid input{width:260px;flex:1 1 200px}
 /* Three actions, three weights. Talking to somebody and removing them should not
    be the same button, and Kick sitting beside Ban in identical grey is the
    adjacency worth designing against before Ban exists. Same three-colour rule the
    version panel and the banners keep: neutral, amber, red. */
-.whoact{font-size:12px;padding:4px 10px;border-radius:6px;cursor:pointer;
-  border:1px solid #303845;background:#12151a;color:#a9b4c4}
-.whoact:hover{border-color:#3d4757}
+.whoact{font-size:12px;padding:4px 10px;border-radius:var(--radius-sm);cursor:pointer;
+  border:1px solid var(--border-control);background:var(--bg);color:var(--ink-soft)}
+.whoact:hover{border-color:var(--border-control)}
 .whoact.talk{}
-.whoact.bite{border-color:#7d642f;color:#ffc46b}
-.whoact.bite:hover{border-color:#a1812f;background:#1b1710}
-.whoact.worst{border-color:#7d2f2f;color:#ff9d94}
-.whoact.worst:hover{border-color:#a13a3a;background:#1d1214}
+.whoact.bite{border-color:var(--refused-border);color:var(--refused)}
+.whoact.bite:hover{border-color:var(--refused);background:var(--refused-bg)}
+.whoact.worst{border-color:var(--broken-border);color:var(--broken)}
+.whoact.worst:hover{border-color:var(--broken);background:var(--broken-bg)}
 /* Three states, three colours. "Could not check" is deliberately not green and not
    quiet - the failure this panel answers was a checker that said "up to date" about a
    question it never asked, and an unknown that looks like a pass repeats it. */
 .versions{width:100%;border-collapse:collapse}
-.versions td{padding:6px 8px;border-bottom:1px solid #232b36;vertical-align:top}
-.current{color:#7fd18f;font-size:12px}
-.newer{color:#ffc46b;font-size:12px;font-weight:600}
-.unknown{color:#c9a0ff;font-size:12px;font-weight:600}
+.versions td{padding:6px 8px;border-bottom:1px solid var(--border);vertical-align:top}
+.current{color:var(--ok);font-size:12px}
+.newer{color:var(--refused);font-size:12px;font-weight:600}
+.unknown{color:var(--unknown);font-size:12px;font-weight:600}
 .dash{display:flex;flex-direction:column;gap:10px}
-.panel{background:#161b22;border:1px solid #262d38;border-radius:9px;padding:11px 13px}
-.ptitle{color:#8b94a3;font-size:11px;text-transform:uppercase;letter-spacing:.6px;margin-bottom:8px}
+.panel{background:var(--surface-raised);border:1px solid var(--border);border-radius:var(--radius-md);padding:11px 13px}
+.ptitle{color:var(--ink-muted);font-size:11px;text-transform:uppercase;letter-spacing:.6px;margin-bottom:8px}
 .stepper{display:flex;flex-wrap:wrap;gap:4px}
-.st{flex:1 1 90px;min-width:90px;font-size:11px;color:#5b6472;text-align:center}
-.st span{display:block;height:4px;border-radius:2px;background:#2a3140;margin-bottom:5px}
-.st.done{color:#7fd18f}
-.st.done span{background:#2f7d45}
-.st.now{color:#7fb2ff;font-weight:700}
-.st.now span{background:#2f6feb;animation:pulse 1.6s ease-in-out infinite}
-.st.bad{color:#ff9d94;font-weight:700}
-.st.bad span{background:#e5534b}
+.st{flex:1 1 90px;min-width:90px;font-size:11px;color:var(--ink-faint);text-align:center}
+.st span{display:block;height:4px;border-radius:2px;background:var(--border);margin-bottom:5px}
+.st.done{color:var(--ok)}
+.st.done span{background:var(--ok-border)}
+.st.now{color:var(--ink);font-weight:700}
+.st.now span{background:var(--ink-muted);animation:pulse 1.6s ease-in-out infinite}
+.st.bad{color:var(--broken);font-weight:700}
+.st.bad span{background:var(--broken-border)}
 @keyframes pulse{0%,100%{opacity:1}50%{opacity:.45}}
-.badge{display:inline-block;border-radius:999px;padding:4px 12px;font-size:12px;font-weight:600}
-.badge.good{background:#16351f;color:#7fd18f;border:1px solid #2f7d45}
-.badge.bad{background:#38191b;color:#ff9d94;border:1px solid #7d2f2f}
-.badge.new{background:#3a2f14;color:#ffc46b;border:1px solid #7d642f}
-.badge.unk{background:#2b2440;color:#c9a0ff;border:1px solid #4d3f7d}
+@media (prefers-reduced-motion:reduce){.st.now span{animation:none}}
+.badge{display:inline-block;border-radius:var(--radius-sm);padding:3px 8px;font:700 11px/1.4 var(--mono);text-transform:uppercase;letter-spacing:.6px}
+.badge.good{background:var(--ok-bg);color:var(--ok);border:1px solid var(--ok-border)}
+.badge.bad{background:var(--broken-bg);color:var(--broken);border:1px solid var(--broken-border)}
+.badge.new{background:var(--refused-bg);color:var(--refused);border:1px solid var(--refused-border)}
+.badge.unk{background:var(--unknown-bg);color:var(--unknown);border:1px solid var(--unknown-border)}
 td.points{line-height:2.4}
 table.allpoints{margin:8px 0 2px;max-width:520px}
 table.allpoints td{padding:3px 10px}
-details summary{color:#8b94a3;font-size:12px;cursor:pointer;margin-top:6px}
+details summary{color:var(--ink-muted);font-size:12px;cursor:pointer;margin-top:6px}
 td.points button{margin:0 6px 6px 0}
 .chips{display:flex;flex-wrap:wrap;gap:6px;margin-top:9px}
-.chip{font-size:11px;border-radius:6px;padding:3px 8px;border:1px solid #303845;background:#12151a;color:#a9b4c4;white-space:nowrap}
-.chip b{font-weight:600;color:#e6e9ef}
-.chip.ok{border-color:#2f7d45;color:#7fd18f}
-.chip.bad{border-color:#7d2f2f;color:#ff9d94}
-.chip.new{border-color:#7d642f;color:#ffc46b}
-.chip.unk{border-color:#4d3f7d;color:#c9a0ff}
-.ev{border-left:3px solid #2b3542;background:#161b22;border-radius:0 8px 8px 0;padding:8px 12px;margin:0 0 8px}
-.ev.err{border-left-color:#e5534b;background:#1e1618}
-.ev.warn{border-left-color:#d29922}
-.ev.busy{border-left-color:#2f6feb;background:#151d2b}
-.evhead{display:flex;gap:8px;align-items:baseline;flex-wrap:wrap}
-.evtime{color:#5b6472;font-size:11px;font-variant-numeric:tabular-nums}
-.evicon{font-size:12px}
-.evname{color:#8b94a3;font-size:11px}
+.chip{font-size:11px;border-radius:var(--radius-sm);padding:3px 8px;border:1px solid var(--border-control);background:var(--bg);color:var(--ink-soft);white-space:nowrap}
+.chip b{font-weight:600;color:var(--ink)}
+.chip.ok{border-color:var(--ok-border);color:var(--ok)}
+.chip.bad{border-color:var(--broken-border);color:var(--broken)}
+.chip.new{border-color:var(--refused-border);color:var(--refused)}
+.chip.unk{border-color:var(--unknown-border);color:var(--unknown)}
+/* Activity rows: a ruled list, not a stack of cards. Each row says when, what kind,
+   and which event; the sentence is underneath. The kind is a word with the same shaped
+   mark the map table uses - circle done, square broken, diamond held, hollow circle
+   unknown - so a failure in a long feed is found by its shape and its word, and the
+   colour only repeats it. A plain note has no word at all. */
+.ev{border-top:1px solid var(--border);padding:8px 12px}
+.ev:first-child{border-top:0}
+.ev.err{background:var(--broken-bg)}
+.evhead{display:flex;gap:10px;align-items:baseline;flex-wrap:wrap}
+.evtime{color:var(--ink-faint);font:12px var(--mono)}
+.evkind{font:600 13px/1.4 var(--mono);color:var(--ink-muted);white-space:nowrap}
+.ev.good .evkind{color:var(--ok)}
+.ev.err .evkind{color:var(--broken)}
+.ev.held .evkind{color:var(--refused)}
+.ev.unk .evkind{color:var(--unknown)}
+:is(.ev.good,.ev.err,.ev.held,.ev.unk) .evkind::before{content:"";display:inline-block;box-sizing:border-box;width:8px;height:8px;margin-right:7px;background:currentColor}
+.ev.good .evkind::before{border-radius:50%}
+.ev.err .evkind::before{border-radius:1px}
+.ev.held .evkind::before{border-radius:1px;transform:rotate(45deg)}
+.ev.unk .evkind::before{background:none;border:2px solid currentColor;border-radius:50%}
+.evname{color:var(--ink-muted);font-size:11px;background:none;padding:0;margin-left:auto}
 .evtext{margin-top:2px}
-.evfields{margin-top:4px;color:#8b94a3;font-size:12px;word-break:break-all}
+.evfields{margin-top:4px;color:var(--ink-muted);font-size:12px;word-break:break-all}
 .ev details{margin-top:6px}
-.ev summary{color:#8b94a3;font-size:12px;cursor:pointer}
-.evbar{background:#2a2f36;border-radius:5px;height:6px;overflow:hidden;margin-top:7px;max-width:320px}
-.evbar div{height:100%;background:#5b9;transition:width .5s}
-.ev pre{background:#0f1620;border:1px solid #232b36;border-radius:6px;padding:8px 10px;
+.ev summary{color:var(--ink-muted);font-size:12px;cursor:pointer}
+.evbar{background:var(--border);border-radius:var(--radius-sm);height:6px;overflow:hidden;margin-top:7px;max-width:320px}
+.evbar div{height:100%;background:var(--ink-muted);transition:width .5s}
+.ev pre{background:var(--surface-sunk);border:1px solid var(--border);border-radius:var(--radius-sm);padding:8px 10px;
   margin:6px 0 0;overflow-x:auto;font-size:12px;white-space:pre-wrap;word-break:break-word}
 /* What the server said, shown as it said it. Wrapped rather than scrolled sideways:
    ListPlayers on a full map is long and a horizontal scrollbar hides the end of it. */
-.rcon pre{background:#0f1620;border:1px solid #232b36;border-radius:6px;padding:8px 10px;
+.rcon pre{background:var(--surface-sunk);border:1px solid var(--border);border-radius:var(--radius-sm);padding:8px 10px;
   margin:8px 0 0;overflow-x:auto;font-size:12px;white-space:pre-wrap;word-break:break-word}
 .rconrow{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin:6px 0}
 .rconrow input[type=text]{flex:1;min-width:220px}
-.card{display:flex;gap:14px;align-items:flex-start;background:#12151a;border:1px solid #303845;border-radius:10px;padding:12px 14px;margin:10px 0}
-.staged{background:#16241b;color:#a9d8b5;border:1px solid #27452f;border-radius:8px;padding:10px 13px;margin:10px 0;font-size:13px}
-label.inline{display:inline-block;margin-left:10px;font-size:12px;color:#8b94a3}
-.callout{background:#17324a;border:1px solid #2f6feb;border-radius:10px;padding:14px 16px;margin:0 0 18px}
-.callout strong{color:#e6e9ef;font-size:15px;display:block;margin-bottom:6px}
-.callout .steps{color:#b8c6d9;font-size:13px;line-height:1.6}
-.callout code{background:#0f1620;padding:1px 5px;border-radius:4px}
+.card{display:flex;gap:14px;align-items:flex-start;background:var(--bg);border:1px solid var(--border-control);border-radius:var(--radius-md);padding:12px 14px;margin:10px 0}
+.staged{background:var(--ok-bg);color:var(--ink);border:1px solid var(--ok-border);border-radius:var(--radius-md);padding:10px 13px;margin:10px 0;font-size:13px}
+label.inline{display:inline-block;margin-left:10px;font-size:12px;color:var(--ink-muted)}
+/* Steps to do outside Obelisk. Built like a section and deliberately not cyan: the
+   cyan is the button below it. */
+.callout{background:var(--surface);border:1px solid var(--border);border-radius:var(--radius-md);padding:0 16px 12px;margin:0 0 10px;overflow:hidden}
+.callout>strong{display:block;margin:0 -16px 8px;padding:7px 16px;background:var(--surface-raised);border-bottom:1px solid var(--border);color:var(--ink);font:650 16px/1.3 var(--mono)}
+.callout .steps{color:var(--ink);font-size:13px;line-height:1.75}
 form[data-busy] button{opacity:.45;cursor:progress}
-.problem{background:#2a1d1f;color:#ffb4ab;border:1px solid #4a2b2e}
-.ok{color:#3fb950}
-.foot{color:#5b6472;font-size:11px;margin-top:22px}
+.problem{background:var(--broken-bg);color:var(--ink);border:1px solid var(--broken-border)}
+.ok{color:var(--ok)}
+.foot{color:var(--ink-faint);font-size:11px;margin-top:22px}
 .toolbar{display:flex;gap:10px;align-items:center;flex-wrap:wrap;
-  position:sticky;top:var(--topH,86px);z-index:20;background:#12151a;
-  padding:10px 0;margin:0 0 10px;border-bottom:1px solid #20262f}
+  position:sticky;top:var(--topH,86px);z-index:20;background:var(--bg);
+  padding:10px 0;margin:0 0 10px}
 .toolbar input[type=search]{flex:1;min-width:240px;max-width:none}
 .chk{display:flex;gap:6px;align-items:center;font-weight:500;margin:0;white-space:nowrap}
-.hint{color:#8b94a3;font-size:12px}
+.hint{color:var(--ink-muted);font-size:12px}
+.unsaved{color:var(--ink);font-size:13px;font-weight:600}
+.footbad{color:var(--broken)}
 .index{display:flex;gap:6px;flex-wrap:wrap;margin:0 0 12px}
-.index a{color:#a9b4c4;background:#1a1f27;border:1px solid #262d38;border-radius:999px;
-  padding:4px 11px;font-size:12px;text-decoration:none}
-.index a:hover{border-color:#2f6feb;color:#e6e9ef}
-.count{color:#5b6472;font-size:11px;margin-left:6px;font-variant-numeric:tabular-nums}
-legend .gtoggle{background:none;color:#8b94a3;font:inherit;font-size:11px;
-  text-transform:uppercase;letter-spacing:.6px;padding:0;cursor:pointer}
-legend .gtoggle:hover{color:#e6e9ef}
-.tag.chg{background:#17324a;color:#7fb2ff}
+.index a{color:var(--ink-soft);border:1px solid var(--border);border-radius:var(--radius-md);
+  padding:2px 9px;font-size:12px;text-decoration:none}
+.index a:hover{border-color:var(--border-control);color:var(--ink)}
+.count{color:var(--ink-faint);font-size:11px;margin-left:6px;font-variant-numeric:tabular-nums}
+legend .gtoggle,legend .gtoggle:hover{background:none;color:inherit;font:inherit;padding:0;cursor:pointer}
+.tag.chg{background:none;color:var(--ink);box-shadow:inset 0 0 0 1px var(--border-control)}
 table.grid{max-width:420px;margin:6px 0}
 table.grid input{max-width:120px;padding:4px 8px}
 table.grid td,table.grid th{padding:4px 10px}
@@ -236,7 +332,7 @@ STICKY_JS = """
   const top = document.querySelector('header.top');
   if (!top) return;
   const set = () => document.documentElement.style.setProperty(
-    '--topH', (top.offsetHeight - 24) + 'px');
+    '--topH', (top.offsetHeight - 20) + 'px');
   set();
   addEventListener('resize', set);
 })();
@@ -248,7 +344,7 @@ def _e(v):
     return html.escape("" if v is None else str(v), quote=True)
 
 
-def page(title, body, nav_on=""):
+def page(title, body, nav_on="", waiting=0, foot=""):
     # Cluster is the front door. Status used to be the first tab and rendered the same
     # running-maps table this one does - the same function, the same data, two pages -
     # so it was two places to look for one answer and two places for that answer to
@@ -259,14 +355,48 @@ def page(title, body, nav_on=""):
     # page and the thing that wrote it on another.
     tabs = [("/admin/cluster", "Cluster"), ("/admin", "Settings"),
             ("/admin/data", "Data"), ("/admin/activity", "Activity")]
-    nav = "".join('<a href="%s"%s>%s</a>' % (h, ' class=on' if h == nav_on else "", _e(t))
+    # Changes waiting to be applied are a fact about the cluster, and the place they
+    # are made is a different tab from the place they are applied. The count rides on
+    # the Cluster tab so it is visible from Settings, where it was just raised.
+    count = ('<span class=cnt title="%d change%s waiting to be applied">%d</span>'
+             % (waiting, "" if waiting == 1 else "s", waiting)) if waiting else ""
+    nav = "".join('<a href="%s"%s>%s%s</a>'
+                  % (h, ' class=on' if h == nav_on else "", _e(t),
+                     count if h == "/admin/cluster" else "")
                   for h, t in tabs)
     return ("<!doctype html><html><head><meta charset=utf-8>"
             "<meta name=viewport content=\"width=device-width,initial-scale=1\">"
             "<title>%s</title><style>%s</style></head><body><div class=wrap>"
             "<header class=top><h1>%s</h1><nav>%s</nav></header>%s"
-            "<div class=foot>Obelisk</div></div>%s</body></html>"
-            % (_e(title), CSS, _e(title), nav, body, STICKY_JS))
+            "<div class=foot>Obelisk%s</div></div>%s</body></html>"
+            % (_e(title), CSS, _e(title), nav, body,
+               (" " + foot) if foot else "", STICKY_JS))
+
+
+def foot_line(commit="", failing=0, last_backup=None):
+    """What the footer says after the name: which build, whether the background jobs
+    are well, and when the last backup was taken.
+
+    Three things that are true on every page and were on none of them. `failing` is the
+    number of loops the loop guard is currently reporting, so "no background job is
+    failing" means none has reported, which is as much as anybody can know. `last_backup`
+    is an epoch, or None when there is no archive - and that is said, not left out,
+    because "no backup yet" is the line somebody most needs to read.
+
+    Returns finished markup: page() puts it in the footer as it is.
+    """
+    from .version import short
+    bits = []
+    if commit:
+        bits.append(_e(short(commit, 7)))
+    # The one part of the footer that can be bad news, and so the one part that is not
+    # left in the footer's grey.
+    bits.append("no background job is failing" if not failing else
+                "<b class=footbad>%d background job%s failing</b>"
+                % (failing, "" if failing == 1 else "s"))
+    bits.append("last backup %s" % time.strftime("%d %b %H:%M", time.localtime(last_backup))
+                if last_backup else "no backup yet")
+    return " \u00b7 ".join(bits)
 
 
 def _field(s, value, locked, pending_value=_UNSET):
@@ -283,6 +413,7 @@ def _field(s, value, locked, pending_value=_UNSET):
     # mean typing 250, saving, and being shown 70 again - which reads as the save having
     # failed. The badge below says the difference is deliberate and when it lands.
     waiting = not isinstance(pending_value, _Unset)
+    running = value
     if waiting:
         value = pending_value
     if t == "bool":
@@ -346,6 +477,17 @@ def _field(s, value, locked, pending_value=_UNSET):
     if changed:
         tags += ('<span class="tag chg" title="differs from the game default of %s">'
                  'changed</span>' % _e(_shown(s, s.get("default"))))
+    # Two facts that were only in a tooltip or nowhere at all. A field showing a
+    # value that is still waiting says what the servers are using in the meantime; a
+    # field that differs from the game's default says what that default is. Never for
+    # a secret: a password is not rendered back into the page, in a box or beside one.
+    if t != "password":
+        if waiting and str(_shown(s, running)) != str(_shown(s, value)):
+            help_txt += ('</div><div class=help>Running now: <code>%s</code>. This '
+                         'change is waiting to be applied.' % _e(_shown(s, running)))
+        if changed:
+            help_txt += ('</div><div class=help>The game default is <code>%s</code>.'
+                         % _e(_shown(s, s.get("default"))))
     hay = " ".join([s["label"], key, s.get("help", ""), s.get("group", "")]).lower()
     return ('<div class=f data-k="%s" data-hay="%s" data-changed="%s">'
             '<label for="%s">%s%s</label>%s<div class=help>%s</div></div>'
@@ -392,6 +534,20 @@ SETTINGS_JS = """
     });
   });
   // A hidden field still posts, so filtering never silently drops a value on save.
+  // Edits sit in the page until Save is pressed, and nothing said so: a field typed
+  // into and scrolled past looks exactly like a saved one. This counts the fields
+  // that differ from what the page loaded with and says the number beside Save.
+  var unsaved=document.getElementById("unsaved"), form=q.form||q.closest("form");
+  if(unsaved&&form){
+    var fields=[].filter.call(form.elements,function(e){return e.name&&e.type!=="hidden"&&e.type!=="submit"&&e.type!=="button"});
+    var val=function(e){return (e.type==="checkbox"||e.type==="radio")?String(e.checked):e.value};
+    fields.forEach(function(e){e.dataset.was=val(e)});
+    var tell=function(){
+      var n=fields.filter(function(e){return val(e)!==e.dataset.was}).length;
+      unsaved.textContent=n?(n+(n===1?" change":" changes")+" not saved"):"";
+    };
+    form.addEventListener("input",tell); form.addEventListener("change",tell);
+  }
 })();
 </script>
 """
@@ -597,7 +753,7 @@ def render_map_overrides(store, map_key, queued=None, clears=()):
 
     waiting_note = ""
     if queued or clears:
-        waiting_note = ('<div class=warn>%d change%s saved and waiting for this map to '
+        waiting_note = ('<div class=note><b class=kind>Waiting.</b> %d change%s saved and waiting for this map to '
                         'restart. It is running now, so the world it is in does not '
                         'change under the people on it.</div>'
                         % (len(queued) + len(clears),
@@ -637,11 +793,11 @@ def render_version(info):
             (running, _e(short(info.get("digest")))))
 
     if info.get("problem"):
-        body += ('<div class=note>Could not check for a newer version: %s. '
+        body += ('<div class=unsure><b class=kind>Unknown.</b> Could not check for a newer version: %s. '
                  'That is not the same as being up to date - it means we do not '
                  'know.</div>' % _e(info["problem"]))
     elif info.get("update_available"):
-        body += ('<div class=problem><strong>An update is available.</strong> '
+        body += ('<div class=warn><b class=kind>Not up to date.</b> <strong>An update is available.</strong> '
                  'Published image is <code>%s</code>. Apply it from the Unraid '
                  '<b>Docker</b> page: click the <b>Obelisk</b> icon and choose '
                  '<b>Apply Update</b> - or <b>Force Update</b> if the page still says '
@@ -649,7 +805,7 @@ def render_version(info):
                  'cluster and saves are untouched by an update.</div>'
                  % _e(short(info.get("published"))))
     else:
-        body += '<div class=note>Up to date.</div>'
+        body += '<div class=note><b class=kind>Note.</b> Up to date.</div>'
     return '<fieldset><legend>Obelisk version</legend>%s</div></fieldset>' % body
 
 
@@ -704,7 +860,7 @@ def render_ark_update(store, status, ready=None, job=None, owns=True,
     if not status.get("build") and not status.get("mods"):
         # Never looked yet, which is not the same as "could not check" and must not
         # render as a row of unknowns that look like failures.
-        return ('<fieldset><legend>ARK build and mods</legend><div class=note>'
+        return ('<fieldset><legend>ARK build and mods</legend><div class=note><b class=kind>Note.</b> '
                 'Not checked yet. Obelisk asks Steam and CurseForge shortly after it '
                 'starts, and every half hour after that.</div></fieldset>')
 
@@ -772,7 +928,7 @@ def render_ark_update(store, status, ready=None, job=None, owns=True,
             stale = ('<div class=help><b>Something newer has appeared since this was '
                      'staged.</b> This is still proved and still safe to apply; the '
                      'staging server is rehearsing the newer one now.</div>')
-        staged = ('<div class=staged><b>Staged and verified.</b> Build <code>%s</code> '
+        staged = ('<div class=staged><b class=kind>Done.</b> <b>Staged and verified.</b> Build <code>%s</code> '
                   'with %d mod%s booted cleanly on the staging server — '
                   '<b>verified by staging boot at %s</b>.<div class=help>%s</div>%s</div>'
                   % (_e(ready.get("build")), len(loaded),
@@ -782,18 +938,18 @@ def render_ark_update(store, status, ready=None, job=None, owns=True,
     else:
         failed = (store.data.get("ark_update") or {}).get("primed")
         if isinstance(failed, dict) and not failed.get("ok"):
-            staged = ('<div class=problem><b>The last rehearsal failed, so there is '
+            staged = ('<div class=problem><b class=kind>Broken.</b> <b>The last rehearsal failed, so there is '
                       'nothing safe to apply.</b><div class=help>%s</div></div>'
                       % _e("; ".join(failed.get("problems") or [])))
         else:
-            staged = ('<div class=note>Nothing staged yet. Priming downloads the new '
+            staged = ('<div class=note><b class=kind>Note.</b> Nothing staged yet. Priming downloads the new '
                       'build and fetches the mods on the staging server — your cluster '
                       'keeps running throughout.</div>')
 
     busy = (job or {}).get("state") == "running"
     step = _e((job or {}).get("step") or "")
     if busy:
-        buttons = ('<div class=note>Working: %s <span class=help>This page updates '
+        buttons = ('<div class=note><b class=kind>Working:</b> %s <span class=help>This page updates '
                    'itself.</span></div>' % (step or "starting"))
     else:
         buttons = ""
@@ -818,11 +974,11 @@ def render_ark_update(store, status, ready=None, job=None, owns=True,
         # primed?" was the right question. The way to rehearse it again anyway is
         # folded away below, behind a confirm.
         offered = state.get("prime_offered", True)
-        prime = ('<button type=submit formaction="/admin/update/prime"%s>Prime update'
+        prime = ('<button class=second type=submit formaction="/admin/update/prime"%s>Prime update'
                  '</button> ' % ("" if staging_on else " disabled")) if (
                      offered or not staging_on) else ""
         buttons = job_result(job) + prime + (
-            '<button type=submit formaction="/admin/update/apply"%s>Apply now</button> '
+            '<button class=second type=submit formaction="/admin/update/apply"%s>Apply now</button> '
             % ("" if can_apply else " disabled"))
         buttons += ('<label class=inline><input type=checkbox name=force value=1> '
                     'apply even with players online</label>')
@@ -849,7 +1005,7 @@ def render_ark_update(store, status, ready=None, job=None, owns=True,
             # also refusal and log text and may be reworded, and a reword must not be
             # able to change what colour the page paints it.
             if why_not == updatesctl.UNREADABLE:
-                buttons += ('<div class=warn><b>Could not check</b> &mdash; %s. '
+                buttons += ('<div class=unsure><b class=kind>Unknown.</b> <b>Could not check</b> &mdash; %s. '
                             'Apply is held until it can be read.</div>' % _e(why_not))
             else:
                 # The engine's sentence verbatim, not a paraphrase of it. It has to
@@ -870,17 +1026,17 @@ def render_ark_update(store, status, ready=None, job=None, owns=True,
                 # engine's own template, for the same reason as the amber above.
                 already = why_not == updatesctl.ALREADY_RUNNING % (
                     (ready or {}).get("build") or "")
-                buttons += ('<div class=note><b>Apply is off</b> &mdash; %s.%s</div>'
+                buttons += ('<div class=note><b class=kind>Note.</b> <b>Apply is off</b> &mdash; %s.%s</div>'
                             % (_e(why_not),
                                ' Obelisk does not reinstall a build the cluster is '
                                'already on.' if already else ''))
 
     warn = ""
     if not staging_on:
-        warn += ('<div class=note>The staging server is off, so updates cannot be '
+        warn += ('<div class=note><b class=kind>Note.</b> The staging server is off, so updates cannot be '
                  'rehearsed. Turn it on under <b>Resources</b> to prime updates.</div>')
     if not owns:
-        warn += ('<div class=problem>The server image is applying ARK updates itself, '
+        warn += ('<div class=warn><b class=kind>Careful.</b> The server image is applying ARK updates itself, '
                  'so Obelisk will not - two update systems on one cluster means two '
                  'restarts nobody scheduled. It updates inside your update window with '
                  'no warning and no check that the new build loads with your mods. '
@@ -1096,7 +1252,7 @@ def render_loop_failures(rows):
         % (_e(r.get("label")), int(r.get("count") or 0), _e(r.get("error")),
            max(0, int(((r.get("retry_at") or 0) - time.time()) // 60)))
         for r in rows)
-    return ('<div class=problem><b>A background job keeps failing.</b> Obelisk is '
+    return ('<div class=problem><b class=kind>Broken.</b> <b>A background job keeps failing.</b> Obelisk is '
             'backing off and will keep retrying. This is a bug: the error below and '
             '<code>docker logs</code> are what to report.<ul>%s</ul></div>' % items)
 
@@ -1141,7 +1297,7 @@ def render_discord(d):
     if d.get("state") == "off":
         return ('<div class=help>Discord: off &mdash; %s.</div>'
                 % _e(d.get("why") or "not set up"))
-    return '<div class=warn>Discord: %s</div>' % _e(d.get("why") or d.get("state"))
+    return '<div class=warn><b class=kind>Not connected.</b> Discord: %s</div>' % _e(d.get("why") or d.get("state"))
 
 
 def render_boot(maps):
@@ -1262,12 +1418,12 @@ def render_pending(rows, job=None, players=None, primed=None):
                         _e(primed.get("build"))))
 
     n = len(rows) + (1 if primed else 0)
-    head = ('<div class=note><b>%d change%s pending.</b> They apply together in one '
+    head = ('<div class=note><b class=kind>Note.</b> <b>%d change%s pending.</b> They apply together in one '
             'restart, when the cluster is empty or at the next scheduled restart.</div>'
             % (n, "" if n == 1 else "s"))
 
     if (job or {}).get("state") == "running":
-        buttons = ('<div class=note>Applying now: %s</div>'
+        buttons = ('<div class=note><b class=kind>Applying now:</b> %s</div>'
                    % _e(job.get("step") or "starting"))
     elif (job or {}).get("state") == "done" and job.get("what") == "apply"             and not job.get("ok"):
         # A refused apply has to be said where the button was pressed. It used to go
@@ -1295,24 +1451,27 @@ def job_result(job):
     what = {"apply": "Apply", "prime": "Prime"}.get(job.get("what"), "Update")
     when = time.strftime("%H:%M", time.localtime(job.get("finished") or time.time()))
     if job.get("ok"):
-        return '<div class=note><b>%s finished %s.</b> %s</div>' % (
+        return '<div class=finished><b class=kind>Done.</b> <b>%s finished %s.</b> %s</div>' % (
             what, when, _e(job["message"]))
     if job.get("refused"):
-        return ('<div class=warn><b>%s did not start (%s)</b> &mdash; %s</div>'
+        return ('<div class=warn><b class=kind>Not started.</b> <b>%s did not start (%s)</b> &mdash; %s</div>'
                 % (what, when, _e(job["message"])))
-    return ('<div class=problem><b>%s failed (%s)</b> &mdash; %s</div>'
+    return ('<div class=problem><b class=kind>Broken.</b> <b>%s failed (%s)</b> &mdash; %s</div>'
             % (what, when, _e(job["message"])))
 
 
 def _pending_buttons(players):
     """Apply, discard, and what is known about who would be restarted."""
     total, _counts, silent = players or (0, {}, [])
+    # Neither of these is a fault, and both used to be drawn as one. A map that did
+    # not answer is an unknown; players being online is a reason to hold off. Red is
+    # for something broken, and nothing here is.
     note = ""
     if silent:
-        note = ('<div class=problem>%d map(s) did not answer, so it is not known '
+        note = ('<div class=unsure><b class=kind>Unknown.</b> %d map(s) did not answer, so it is not known '
                 'whether anyone is on them.</div>' % len(silent))
     elif total:
-        note = ('<div class=problem>%d player(s) are online - applying now would '
+        note = ('<div class=warn><b class=kind>Careful.</b> %d player(s) are online - applying now would '
                 'restart their servers.</div>' % total)
     return (note +
             '<button type=submit name=apply value=1>Apply now</button> '
@@ -1336,7 +1495,7 @@ def render_events(items, jobs=None, limit=None, compact=False):
     """
     if not items and not any((j or {}).get("state") == "running"
                              for j in (jobs or {}).values()):
-        return ('<fieldset><legend>Activity</legend><div class=note>Nothing has '
+        return ('<fieldset><legend>Activity</legend><div class=note><b class=kind>Note.</b> Nothing has '
                 'happened yet. Backups, updates, restores and cluster changes all '
                 'appear here as they run.</div></fieldset>')
 
@@ -1355,13 +1514,13 @@ def event_rows(items, limit=None, compact=False):
     for item in (items[:limit] if limit else items):
         level = item.get("level") or "info"
         when = time.strftime("%d %b %H:%M:%S", time.localtime(item.get("at") or 0))
-        icon = _EVENT_ICONS.get(item.get("event", "").rsplit(".", 1)[-1], "•")
-        cls = "ev err" if level == "error" else ("ev warn" if level == "warning" else "ev")
+        cls, word = event_kind(item.get("event", ""), level)
+        kind = '<span class=evkind>%s</span> ' % _e(word) if word else ""
         body = ('<div class="%s"><div class=evhead>'
-                '<span class=evtime>%s</span> <span class=evicon>%s</span> '
+                '<span class=evtime>%s</span> %s'
                 '<code class=evname>%s</code></div>'
                 '<div class=evtext>%s</div>'
-                % (cls, _e(when), icon, _e(item.get("event")), _e(item.get("text"))))
+                % (cls, _e(when), kind, _e(item.get("event")), _e(item.get("text"))))
         if item.get("fields"):
             body += '<div class=evfields><code>%s</code></div>' % _e(item["fields"])
         if item.get("detail"):
@@ -1394,15 +1553,54 @@ def running_rows(jobs):
         if percent is not None:
             bar = ('<div class=evbar><div style="width:%s%%"></div></div>'
                    % _e(min(100, max(0, percent))))
-        out += ('<div class="ev busy"><div class=evhead><span class=evicon>…</span> '
+        out += ('<div class="ev busy"><div class=evhead><span class=evkind>Working</span> '
                 '<code class=evname>%s in progress</code></div>'
                 '<div class=evtext>%s</div>%s</div>' % (_e(name), _e(step), bar))
     return out
 
 
-# The feed's icons are the channel's icons. Kept as a name here because the renderer
-# reads it, but there is one dict and it lives with the announcements.
+# The feed's kinds are the channel's icons. There is one dict and it lives with the
+# announcements; Discord prints the icon, and this page prints the word the icon stands
+# for, because docs/DESIGN.md keeps emoji out of the UI and wants the kind said in a
+# word. Each icon is a verdict somebody already reached about that event, so reading it
+# is how the two surfaces stay in agreement about what happened.
 from .announce import ICONS as _EVENT_ICONS
+
+# icon -> (row class, word). No word for a plain note: a row with nothing to flag does
+# not need a label saying so.
+_ICON_KIND = {"\u2705": ("ev good", "Done"), "\u274c": ("ev err", "Broken"),
+              "\u26a0": ("ev held", "Warning"), "\u25b6": ("ev", "Started"),
+              "\u2026": ("ev", "Working"), "\u2b06": ("ev", "Update"),
+              "\u25a0": ("ev", "Stopped")}
+# The amber icon covers several different things, and the word should say which. The
+# three in _UNPROVED are the ones whose own notes say "nothing is known to be wrong -
+# it is the looking that failed", which is what violet means.
+_UNPROVED = {"unchecked", "world_unreachable", "shutdown_unproved"}
+_WAITING = {"deferred", "relaunch_waiting", "not_ready", "watch_standing_by"}
+
+
+def event_kind(event, level="info"):
+    """The row class and the word for one announced event."""
+    tail = (event or "").rsplit(".", 1)[-1]
+    cls, word = _ICON_KIND.get(_EVENT_ICONS.get(tail, ""), ("ev", ""))
+    if cls == "ev held":
+        if tail in _UNPROVED:
+            return "ev unk", "Unknown"
+        if tail.endswith("refused"):
+            word = "Refused"
+        elif tail.endswith("unconfigured") or tail == "channel_missing":
+            word = "Not set up"
+        elif tail.endswith("partial") or tail == "closed_partly":
+            word = "Partly done"
+        elif tail in _WAITING:
+            word = "Waiting"
+    # The level is the announcer's own say on how bad it is, and it wins over a tail
+    # nobody has classified: an error is never drawn as news.
+    if level == "error" and cls != "ev err":
+        return "ev err", "Broken"
+    if level == "warning" and cls == "ev":
+        return "ev held", "Warning"
+    return cls, word
 
 
 # Polls for events newer than the newest one on the page and prepends them, so an
@@ -1562,7 +1760,7 @@ def render_settings(store, mods="", signin=""):
     todo = store.readiness()
     banner = ""
     if todo:
-        banner = ('<div class=problem>Before this cluster can start: %s</div>'
+        banner = ('<div class=warn><b class=kind>Not set up.</b> Before this cluster can start: %s</div>'
                   % _e(", ".join(b["label"] for b in todo)))
 
     known = sum(1 for s in SETTINGS if s.get("default_known"))
@@ -1574,6 +1772,7 @@ def render_settings(store, mods="", signin=""):
         '(%d)</label>'
         '<button type=button class=ghost id=expandall>Expand all</button>'
         '<span class=hint id=qcount></span>'
+        '<span class=unsaved id=unsaved role=status></span>'
         '<button type=submit>Save changes</button>'
         '</div>'
         '<div class=index>%s</div>'
@@ -1612,7 +1811,27 @@ NOTHING_ANSWERED_WHY = ("no map answered the last poll, so this is not an empty 
                         "reachable before restarting anything.")
 
 
-def warn_block(text):
+def say(kind, html, word=None):
+    """One message: a box in the colour of its kind, opening with the kind as a word.
+
+    The word is the point. A box that is only amber or only red says which kind it is
+    to somebody who can tell the colours apart and to nobody else, and docs/DESIGN.md
+    does not let colour carry a meaning on its own. `html` is finished markup: escape
+    anything that came from outside before passing it in.
+    """
+    cls, default = KINDS[kind]
+    return '<div class=%s><b class=kind>%s.</b> %s</div>' % (cls, _e(word or default), html)
+
+
+# kind -> (the class that draws it, the word it opens with unless a better one is given).
+# Amber is "nothing broke, but this was held back or needs you": a refusal, a thing not
+# set up, a warning before something that cannot be undone. Red is only ever a fault.
+KINDS = {"note": ("note", "Note"), "done": ("finished", "Done"),
+         "refused": ("warn", "Not done"), "broken": ("problem", "Broken"),
+         "unknown": ("unsure", "Unknown")}
+
+
+def warn_block(text, word="Not done"):
     """A sentence in the amber that means "this did not happen, and nothing broke".
 
     _cluster_body's refusal slot takes finished markup, because the stop guard builds
@@ -1620,12 +1839,12 @@ def warn_block(text):
     sentence, and this is how it gets into the same slot without each caller writing
     its own div.
     """
-    return '<div class=warn>%s</div>' % _e(text)
+    return say("refused", _e(text), word)
 
 
-def _unavailable(subject, why):
-    """"<subject> are not available - <why>", in the amber that means "not set up"."""
-    return '<div class=warn>%s are not available &mdash; %s</div>' % (subject, why)
+def _unavailable(subject, why, kind="refused", word="Not set up"):
+    """"<subject> are not available - <why>": amber for not set up, violet for unknown."""
+    return say(kind, '%s are not available &mdash; %s' % (subject, why), word)
 
 
 DASH_MEANS = ("\u2014 means that map's player count is not known: it did not answer "
@@ -1670,7 +1889,7 @@ def render_status(status, players=None, addresses=None, host_known=True):
     if not status:
         return ""
     if not status.get("docker_ok"):
-        return ('<div class=problem><strong>Docker not connected.</strong> %s</div>'
+        return ('<div class=problem><b class=kind>Broken.</b> <strong>Docker not connected.</strong> %s</div>'
                 % _e(status.get("docker_detail", "")))
     if not status.get("compose_exists"):
         # Nothing, not a note. The page's own readiness line says the cluster is not
@@ -1693,7 +1912,8 @@ def render_status(status, players=None, addresses=None, host_known=True):
         # the restore flow had - on the page most people look at first.
         label = s.get("label") or s.get("service") or s.get("name") or "?"
         if players is not None and label in seen:
-            cell = '<td class=num>%d</td>' % seen[label]
+            cell = ('<td class="num%s">%d</td>'
+                    % ("" if seen[label] else " zero", seen[label]))
         else:
             # The dash carries its own explanation, because a dash beside a row Docker
             # still calls "serving" is otherwise indistinguishable from a quiet map.
@@ -1728,12 +1948,12 @@ def render_status(status, players=None, addresses=None, host_known=True):
         # compose_exists and offer #run. Without the id those are two links to nowhere,
         # in the state an operator is in every time they stop the cluster. The note
         # stands in for the table, so it answers to the table's name.
-        return ('<div class=note id=run>The cluster is defined but nothing is '
+        return ('<div class=note id=run><b class=kind>Note.</b> The cluster is defined but nothing is '
                 'running.</div>')
     banner = ""
     bad = [s for s in status.get("services", []) if s.get("level") == "bad"]
     if bad:
-        banner = ('<div class=problem><strong>%d map%s failing to start.</strong> This '
+        banner = ('<div class=problem><b class=kind>Broken.</b> <strong>%d map%s failing to start.</strong> This '
                   'is not a slow first start - the server keeps aborting and restarting. '
                   'Open the row below for the reason.</div>'
                   % (len(bad), "" if len(bad) == 1 else "s"))
@@ -1757,12 +1977,14 @@ def render_status(status, players=None, addresses=None, host_known=True):
         # empty measurement rendered as "0 players online" is the ghost zero again at
         # cluster scale. It is also the worst one: a glance at "0 online, just now" is
         # exactly what precedes restarting maps that were perfectly fine.
-        head = _unavailable("Player counts", NOTHING_ANSWERED_WHY)
+        head = _unavailable("Player counts", NOTHING_ANSWERED_WHY, "unknown", "Unknown")
     else:
         stale = int(players.get("age") or 0) > STALE_AFTER
-        head = ('<div class="%s"><b>%d player%s online</b> across %d map%s '
+        # A count that has stopped refreshing is not a count of now. It was amber, as
+        # if something had been refused; what it is, is a number nobody can vouch for.
+        head = ('<div class=%s><b class=kind>%s.</b> <b>%d player%s online</b> across %d map%s '
                 '<span class=help>&middot; %s%s</span></div>'
-                % ("warn" if stale else "note",
+                % ("unsure" if stale else "note", "Out of date" if stale else "Note",
                    int(players.get("total") or 0),
                    "" if int(players.get("total") or 0) == 1 else "s",
                    covered, "" if covered == 1 else "s",
@@ -1841,7 +2063,7 @@ def render_stop_warning(counts, silent=()):
         lines.append("%s did not answer, so it is not known whether anyone is on %s."
                      % (_e(_and(quiet)), "it" if len(quiet) == 1 else "them"))
     lines.append('Nothing has been stopped. Wait until they are off, or stop anyway.')
-    return ('<div class=warn>%s</div>'
+    return ('<div class=warn><b class=kind>Not stopped.</b> %s</div>'
             '<form method=post action="/admin/stop" style="margin:-4px 0 14px">'
             '<input type=hidden name=force value="1">'
             '<button class=ghost type=submit>Stop anyway</button></form>'
@@ -1882,8 +2104,7 @@ def render_stop_panel(job):
                     _e(job.get("step") or "starting")))
     elif state == "done":
         text = job.get("message") or ""
-        inner = ('<div class="%s">%s</div>'
-                 % ("note" if job.get("ok") else "problem", _e(text))) if text else ""
+        inner = say("done" if job.get("ok") else "broken", _e(text)) if text else ""
     else:
         inner = ""
     return inner
@@ -1958,7 +2179,7 @@ def render_crash_watch(on, policy, stood_down=None):
     from .cluster import _and
     out = ""
     if on and str(policy) == "unless-stopped":
-        out += ('<div class=warn>The crash watch is switched on but standing down: the '
+        out += ('<div class=warn><b class=kind>Not watching.</b> The crash watch is switched on but standing down: the '
                 'restart policy is set to <code>unless-stopped</code>, so Docker has '
                 'this job and Obelisk will not. Only one of them gets to do it, or they '
                 'fight. A container keeps the policy it was created with, so any map you '
@@ -1968,7 +2189,7 @@ def render_crash_watch(on, policy, stood_down=None):
     stood = sorted(stood_down or [])
     if stood:
         one = len(stood) == 1
-        out += ("<div class=problem>The crash watch has given up on %s. %s still down "
+        out += ("<div class=problem><b class=kind>Broken.</b> The crash watch has given up on %s. %s still down "
                 "and nothing automatic will start %s again - something is wrong with "
                 "%s rather than with %s luck. Check the log on this page, then start "
                 "%s yourself once you have dealt with it.</div>"
@@ -2055,7 +2276,7 @@ def render_held_down(maps, states=None, auto=False, tried=None):
         advice = " ".join(said) if len(damaged) == len(maps) else (
             advice + " " + " ".join(said))
 
-    return ('<div class=problem><b>%s %s still stopped after a refused update.</b> '
+    return ('<div class=problem><b class=kind>Broken.</b> <b>%s %s still stopped after a refused update.</b> '
             'The %s %s %s could not be read, so %s not started - the files are '
             'being left exactly as they are.'
             '<div class=help style="margin-top:6px">Launch and Apply and restart will '
@@ -2130,7 +2351,7 @@ def render_ban_confirm(label, name, netid, problem=""):
     Asked on the row, like the kick, so there is no live Ban still sitting underneath
     an unanswered question.
     """
-    warn = ('<span class=whoflag style="color:#ff9d94">%s</span>' % _e(problem)
+    warn = ('<span class=whoflag style="color:var(--broken)">%s</span>' % _e(problem)
             if problem else "")
     return ('<span class=whoflag><b>Ban %s from the whole cluster?</b> They are removed '
             'from every map, not just %s, and stay out until somebody unbans them. '
@@ -2355,7 +2576,7 @@ def render_unban_confirm(name, netid, when="", problem=""):
     type without reading.
     """
     who = _e(name) if name else "this id"
-    warn = ('<span class=whoflag style="color:#ff9d94">%s</span>' % _e(problem)
+    warn = ('<span class=whoflag style="color:var(--broken)">%s</span>' % _e(problem)
             if problem else "")
     return ('<span class=whoflag><b>Unban %s?</b> The ban is lifted on every map and '
             'they can join again. The record below is kept and marked unbanned, not '
@@ -2499,7 +2720,7 @@ def render_cap_confirm(netid, action="allow", when="", problem=""):
     name the ban guard asks for - and a confirmation people type without reading is
     worth less than one they read.
     """
-    warn = ('<span class=whoflag style="color:#ff9d94">%s</span>' % _e(problem)
+    warn = ('<span class=whoflag style="color:var(--broken)">%s</span>' % _e(problem)
             if problem else "")
     if action == "revoke":
         head = ('<b>Stop letting %s past the player cap?</b> They can still join when '
@@ -2695,7 +2916,7 @@ def _console_world(world, damaged=False):
         # Beside the stat, because the stat on its own is reassuring - a world of a
         # plausible size, written at a plausible time - and this map is down precisely
         # because that file will not open.
-        said += ('<div class=problem>%s</div>' % _e(WORLD_DAMAGED))
+        said += ('<div class=problem><b class=kind>Broken.</b> %s</div>' % _e(WORLD_DAMAGED))
     return said
 
 
@@ -2734,7 +2955,7 @@ def _console_ask(name, key, command):
     the light one. Honest sentence, inverted colour, and at four in the morning the
     colour wins.
     """
-    return ('<div class=warn><b>Send <code>%s</code> to %s?</b> This will %s. '
+    return ('<div class=warn><b class=kind>Confirm.</b> <b>Send <code>%s</code> to %s?</b> This will %s. '
             'Nothing has been sent yet.</div>'
             '<form method=post action="/admin/cluster/map/%s/rcon">'
             '<input type=hidden name=command value="%s">'
@@ -2778,7 +2999,7 @@ def render_console(name, key, world=None, result=None, ask="", refusal="",
             '<div class=rconrow>'
             '<input type=text name=text placeholder="ListPlayers" autocomplete=off '
             'spellcheck=false>'
-            '<button type=submit name=send value="1">Send</button></div>'
+            '<button class=second type=submit name=send value="1">Send</button></div>'
             '<div class=help>Anything that destroys, kicks, bans or stops is asked '
             'about before it is sent. %s</div>'
             '</form>' % (action, buttons, what, action,
@@ -2787,7 +3008,7 @@ def render_console(name, key, world=None, result=None, ask="", refusal="",
             '<div class=help>%s</div><div class=help>%s</div>%s%s%s%s'
             '</fieldset>'
             % (_e(name), _e(CONSOLE_IS), _e(CONSOLE_ANSWERS),
-               warn_block(refusal) if refusal else "",
+               warn_block(refusal, "Not sent") if refusal else "",
                _console_result(name, result), _console_world(world, world_damaged),
                ask or form))
 
@@ -2823,7 +3044,7 @@ def render_map(name, key, row=None, address="", host_known=True, points=None,
     back_to = "/admin/cluster#run" if launched else "/admin/cluster#maps"
     if not row:
         return ('<div class=jump><a href="%s">Back to the cluster</a></div>'
-                '<div class=warn>%s is not in this cluster\u2019s plan. Tick it under '
+                '<div class=warn><b class=kind>Not set up.</b> %s is not in this cluster\u2019s plan. Tick it under '
                 '<b>Maps</b> to add it.</div>' % (back_to, _e(name)))
     facts = (("Game port", str(row.get("game_port") or "")),
              ("RCON port", str(row.get("rcon_port") or "")),
@@ -2851,7 +3072,7 @@ def render_map(name, key, row=None, address="", host_known=True, points=None,
                               wipe_times=wipe_times)
     if not saves:
         saves = ('<fieldset><legend>Quick restore points</legend>'
-                 '<div class=note>No dated saves for %s yet. ARK writes one every '
+                 '<div class=note><b class=kind>Note.</b> No dated saves for %s yet. ARK writes one every '
                  '15 minutes once the map has been running.</div></fieldset>'
                  % _e(name))
     # The boxes themselves now, not a link to a page that had ten maps' worth of them
@@ -2984,7 +3205,7 @@ def render_maps_editor(store, running=False, refusal="", refusal_at="maps",
     if running and keys:
         # Said here rather than in a help string on another page. This is the moment
         # somebody is about to change a cluster people are playing on.
-        warn = ('<div class=warn>This cluster is running. You can <b>add</b> a map - it '
+        warn = ('<div class=warn><b class=kind>Careful.</b> This cluster is running. You can <b>add</b> a map - it '
                 'goes on the end, where it moves nobody else\u2019s ports - and that is '
                 'queued until the maps are next recreated. Reordering and removing are '
                 'not offered until the cluster is stopped, because both move the ports '
@@ -3069,7 +3290,7 @@ def render_maps_editor(store, running=False, refusal="", refusal_at="maps",
             '</form>%s'
             '</fieldset>'
             % (warn_block(top_refusal) if top_refusal else "",
-               ('<div class=note>%s</div>' % _e(message)) if message else "", warn,
+               ('<div class=finished><b class=kind>Done.</b> %s</div>' % _e(message)) if message else "", warn,
                "".join(rows), catalogue,
                " That needs the cluster stopped." if running else "", presets,
                # Open after a result of either kind. A refusal that hides the form it
@@ -3170,7 +3391,7 @@ def _own_maps(store, values=None, saves=None, listed=(), opened=False,
             '%s%s'
             '<div class=help style="margin:14px 0 6px"><b>Define a map</b></div>'
             '%s%s%s%s'
-            '<button type=submit name=define value=1>Add this map</button>'
+            '<button class=second type=submit name=define value=1>Add this map</button>'
             '</form></details>'
             % (" open" if opened else "", rows,
                warn_block(refusal) if refusal else "",
@@ -3189,7 +3410,7 @@ def render_cluster(store, plan, status=None, roster=None, web_address="",
                    bans_pending=None, bans_notice=None,
                    bans_total=None,
                    caps=None, caps_pending=None,
-                   caps_notice=None, caps_total=None):
+                   caps_notice=None, caps_total=None, main_action=True):
     # Ports, RAM and role left this page for each map's own. What stays is the way
     # in, which is also the only entry point before anything has been launched: there
     # is no running-maps row to click on a cluster that has never started.
@@ -3200,17 +3421,21 @@ def render_cluster(store, plan, status=None, roster=None, web_address="",
                                    % (_e(r["map"]), _e(r["name"]))
                                    for r in plan["maps"]))
 
-    msgs = "".join('<div class=problem>%s</div>' % _e(p) for p in plan["problems"])
-    msgs += "".join('<div class=note>%s</div>' % _e(n) for n in plan["notes"])
+    msgs = "".join('<div class=warn><b class=kind>Not ready.</b> %s</div>' % _e(p) for p in plan["problems"])
+    msgs += "".join('<div class=note><b class=kind>Note.</b> %s</div>' % _e(n) for n in plan["notes"])
 
     up = (status or {}).get("running", 0)
+    # One filled button to a page. This is it unless the page already has one - the
+    # caller says so when the pending panel is showing its own Apply now above this,
+    # and then this one steps back to an outline rather than competing with it.
+    weight = "" if main_action else " class=second"
     if up:
-        launch = ('<button type=submit formaction="/admin/launch"%s>Apply and restart</button> '
+        launch = ('<button%s type=submit formaction="/admin/launch"%s>Apply and restart</button> '
                   '<button class=ghost type=submit formaction="/admin/stop">Stop cluster</button>'
-                  % ("" if plan["ok"] else " disabled"))
+                  % (weight, "" if plan["ok"] else " disabled"))
     else:
-        launch = ('<button type=submit formaction="/admin/launch"%s>Launch cluster</button>'
-                  % ("" if plan["ok"] else " disabled"))
+        launch = ('<button%s type=submit formaction="/admin/launch"%s>Launch cluster</button>'
+                  % (weight, "" if plan["ok"] else " disabled"))
     # This sentence already named the port Obelisk answers on, and the Connect panel
     # printed the whole URL a screen below it - the same fact twice on one page. The
     # sentence carries it now, and the panel is gone.
@@ -3266,8 +3491,43 @@ CODE_STEPS = (
 
 def render_code_steps():
     """How to get the code from Unraid's Docker console, as a numbered list."""
-    return ('<ol class=steps style="margin:6px 0 0;padding-left:22px">%s</ol>'
-            % "".join("<li>%s</li>" % step for step in CODE_STEPS))
+    return ('<ol class=steps style="margin:6px 0 0;padding-left:22px">%s</ol>%s'
+            % ("".join("<li>%s</li>" % step for step in CODE_STEPS), COPY_JS))
+
+
+# A copy button beside anything the steps say to type. Added by script so a page
+# without script simply has no button, rather than one that does nothing. The
+# clipboard API only exists on https or localhost and this UI is usually opened as
+# http://<lan address>, so it falls back to selecting the text and asking the browser
+# to copy it. The button says "copied" only once that has actually worked, and says
+# what to do instead when it has not.
+COPY_JS = """
+<script>
+(function(){
+  document.querySelectorAll('.steps code').forEach(function(c){
+    if (!/^[\\w .:-]+$/.test(c.textContent) || c.nextElementSibling&&c.nextElementSibling.className==='copy') return;
+    var b=document.createElement('button');
+    b.type='button'; b.className='copy'; b.textContent='copy';
+    b.addEventListener('click',function(){
+      var text=c.textContent, done=function(ok){
+        b.textContent=ok?'copied':'select it and copy by hand';
+        setTimeout(function(){b.textContent='copy'},2500);
+      };
+      var old=function(){
+        var r=document.createRange(); r.selectNodeContents(c);
+        var s=getSelection(); s.removeAllRanges(); s.addRange(r);
+        var ok=false; try{ok=document.execCommand('copy')}catch(e){}
+        done(ok);
+      };
+      if (navigator.clipboard&&window.isSecureContext)
+        navigator.clipboard.writeText(text).then(function(){done(true)},old);
+      else old();
+    });
+    c.after(' ',b);
+  });
+})();
+</script>
+"""
 
 
 def render_setup(setup_needed=True, error="", has_password=False):
@@ -3278,7 +3538,8 @@ def render_setup(setup_needed=True, error="", has_password=False):
     so the steps come first, numbered, in their words - and they go to the container's
     Console, which prints only the code, rather than a log that can be enormous.
     """
-    err = '<div class=problem>%s</div>' % _e(error) if error else ""
+    # A code that was not accepted is a refusal: nothing broke and nothing changed.
+    err = warn_block(error, "Not signed in") if error else ""
     if not setup_needed:
         return _render_signin(err, has_password)
     return ('%s'
@@ -3342,9 +3603,9 @@ def render_signin_settings(has_password, message="", refusal=""):
     """The Settings section that sets, changes or removes the sign-in password."""
     note = ""
     if refusal:
-        note = '<div class=problem>%s</div>' % _e(refusal)
+        note = '<div class=warn><b class=kind>Not saved.</b> %s</div>' % _e(refusal)
     elif message:
-        note = '<div class=ok>%s</div>' % _e(message)
+        note = '<div class=finished><b class=kind>Done.</b> %s</div>' % _e(message)
     state = ("A password is set. Signing in on a new device takes the password or the "
              "setup code." if has_password else
              "No password yet, so a new device needs the setup code from the Docker "
@@ -3363,7 +3624,7 @@ def render_signin_settings(has_password, message="", refusal=""):
             '<div class=f><label for=newpw2>Type it again</label>'
             '<input id=newpw2 type=password name=confirm autocomplete=new-password '
             'minlength=8></div>'
-            '<button type=submit>%s</button></form>%s'
+            '<button class=second type=submit>%s</button></form>%s'
             % (note, state, "New password" if has_password else "Password",
                "Change password" if has_password else "Set password", remove))
 
@@ -3414,7 +3675,7 @@ def render_mods(store, health=None, found=None, problem="", known=None,
                _e(m), " disabled" if i == 0 else "",
                _e(m), " disabled" if i == len(ids) - 1 else "",
                _e(m),
-               ' <button name=refetch value="%s" title="clear it so the server '
+               ' <button class=second name=refetch value="%s" title="clear it so the server '
                'downloads it again">Re-download</button>' % _e(m)
                if h.get("status") in ("stub", "missing") else ""))
 
@@ -3424,7 +3685,7 @@ def render_mods(store, health=None, found=None, problem="", known=None,
     broken = [m for m, h in health.items() if h.get("status") in ("stub", "missing")]
     banner = ""
     if broken:
-        banner = ('<div class=problem>%s looks installed but is not - a download that '
+        banner = ('<div class=problem><b class=kind>Broken.</b> %s looks installed but is not - a download that '
                   'failed part way. It loads nothing and reports no error. Re-download '
                   'it rather than changing the order; order only decides which of two '
                   '<em>loaded</em> mods wins.</div>' % _e(", ".join(sorted(broken))))
@@ -3458,7 +3719,7 @@ def _mod_card(card, listed):
     """
     already = card["id"] in modlib.parse(listed)
     picture = ('<img src="%s" alt="" width=64 height=64 style="border-radius:8px;'
-               'flex:0 0 auto;background:#12151a">' % _e(card["thumbnail"])
+               'flex:0 0 auto;background:var(--bg)">' % _e(card["thumbnail"])
                if card.get("thumbnail") else "")
     who = ", ".join(a for a in card.get("authors") or [] if a)
     bits = []
@@ -3490,7 +3751,7 @@ def _mod_card(card, listed):
         #
         # The id was never lost. The button was aimed at the wrong endpoint. So it is
         # pointed at the one that edits the list, and the card stays where it reads.
-        action = ('<button type=submit name=addmod value="%s" '
+        action = ('<button class=second type=submit name=addmod value="%s" '
                   'formaction="/admin/mods">Add to cluster</button>'
                   % _e(card["id"]))
     return ('<div class=card>%s<div style="flex:1 1 auto;min-width:0">'
@@ -3511,7 +3772,7 @@ def _add_a_mod(store, found=None, problem=""):
     """
     body = ""
     if problem:
-        body += '<div class=problem>%s</div>' % problem
+        body += '<div class=warn><b class=kind>Not done.</b> %s</div>' % problem
     if found:
         body += _mod_card(found, str(store.get("mod_ids") or ""))
     keyed = bool(str(store.get("curseforge_api_key") or "").strip())
@@ -3521,7 +3782,7 @@ def _add_a_mod(store, found=None, problem=""):
     # it is stored, and two doors to it.
     if keyed:
         key_box = ('<div class=f><label>CurseForge API key</label>'
-                   '<div class=note>A key is set, so search and browse are available. '
+                   '<div class=note><b class=kind>Note.</b> A key is set, so search and browse are available. '
                    '<button class=ghost type=submit name=clearkey value=1>Remove it'
                    '</button></div></div>')
     else:
@@ -3529,7 +3790,7 @@ def _add_a_mod(store, found=None, problem=""):
                    '<span class=help>enables search and browse</span></label>'
                    '<input type=password name=apikey autocomplete=off '
                    'placeholder="paste a key from console.curseforge.com"> '
-                   '<button type=submit>Save key</button>'
+                   '<button class=second type=submit>Save key</button>'
                    '<div class=help>Free from <code>console.curseforge.com</code>. '
                    'Without one you can still add any mod by pasting its Project ID '
                    'above - the key only adds searching from in here. Stored like any '
@@ -3560,9 +3821,9 @@ def _add_a_mod(store, found=None, problem=""):
 # bytes actually read, and when there is no total to divide by it says so instead.
 BACKUP_PROGRESS = """
 <div id=bkwrap hidden>
-  <div class=note><strong id=bkphase>Backing up</strong> <span id=bkdetail></span></div>
-  <div style="background:#2a2f36;border-radius:6px;height:10px;overflow:hidden;margin:8px 0">
-    <div id=bkbar style="height:100%;width:0;background:#5b9;transition:width .4s"></div>
+  <div class=note><b class=kind>Working:</b> <strong id=bkphase>Backing up</strong> <span id=bkdetail></span></div>
+  <div style="background:var(--border);border-radius:var(--radius-sm);height:10px;overflow:hidden;margin:8px 0">
+    <div id=bkbar style="height:100%;width:0;background:var(--ink-muted);transition:width .4s"></div>
   </div>
 </div>
 <div id=bkresult></div>
@@ -3618,9 +3879,9 @@ def render_restore(store, archives, chosen=None, info=None, notes=(),
     from .backup import human_size
     banner = ""
     if problem:
-        banner = '<div class=problem>%s</div>' % _e(problem)
+        banner = '<div class=problem><b class=kind>Broken.</b> %s</div>' % _e(problem)
     elif message:
-        banner = '<div class=note>%s</div>' % _e(message)
+        banner = '<div class=finished><b class=kind>Done.</b> %s</div>' % _e(message)
 
     # A refusal is amber, a failure is red, a success is a note. The channel already
     # tells these apart - restore.refused at warning, restore.failed at error - and
@@ -3629,7 +3890,7 @@ def render_restore(store, archives, chosen=None, info=None, notes=(),
     # nothing happened and the other means something is half done, and the operator is
     # standing in front of this screen rather than in front of Discord.
     if refusal and not problem:
-        banner = '<div class=warn>%s</div>' % _e(refusal)
+        banner = '<div class=warn><b class=kind>Not restored.</b> %s</div>' % _e(refusal)
 
     job = job or {}
     running = job.get("state") == "running"
@@ -3641,9 +3902,9 @@ def render_restore(store, archives, chosen=None, info=None, notes=(),
             refusal = job.get("message", "")
         else:
             problem = job.get("message", "")
-        banner = ('<div class="%s">%s</div>'
-                  % ("note" if job.get("ok") else ("warn" if refused else "problem"),
-                     _e(job.get("message", ""))))
+        banner = (say("done", _e(job.get("message", ""))) if job.get("ok") else
+                  warn_block(job.get("message", ""), "Not restored") if refused else
+                  say("broken", _e(job.get("message", ""))))
 
     if not archives:
         return (banner + '<fieldset><legend>Restore</legend><div class=help>No backups '
@@ -3673,11 +3934,11 @@ def render_restore(store, archives, chosen=None, info=None, notes=(),
                        'is checked for the map you pick, before anything is '
                        'stopped.</div>')
         if notes:
-            detail += ('<div class=problem><strong>Differences from this cluster</strong>'
+            detail += ('<div class=warn><b class=kind>Careful.</b> <strong>Differences from this cluster</strong>'
                        '<ul>%s</ul></div>'
                        % "".join("<li>%s</li>" % _e(n) for n in notes))
         else:
-            detail += ('<div class=note>Nothing in this archive disagrees with the '
+            detail += ('<div class=note><b class=kind>Note.</b> Nothing in this archive disagrees with the '
                        'cluster you are running.</div>')
 
     keys = [k.strip() for k in str(store.get("maps") or "").split(",") if k.strip()]
@@ -3709,7 +3970,7 @@ def render_restore(store, archives, chosen=None, info=None, notes=(),
     taken = (info or {}).get("created") or "unknown date"
     naming = ""
     if nothing_here:
-        naming = ('<div class=warn>%s holds no world for any map this cluster runs. '
+        naming = ('<div class=warn><b class=kind>Nothing to restore.</b> %s holds no world for any map this cluster runs. '
                   'It has %s; you run %s. There is nothing here to restore - pick a '
                   'different archive.</div>'
                   % (_e(chosen or "That archive"),
@@ -3717,7 +3978,7 @@ def render_restore(store, archives, chosen=None, info=None, notes=(),
                      _e(", ".join(cat[k]["name"] for k in keys
                                   if k in cat) or "no maps")))
     elif chosen:
-        naming = ('<div class=warn><b>This replaces the chosen map’s entire world '
+        naming = ('<div class=warn><b class=kind>Careful.</b> <b>This replaces the chosen map’s entire world '
                   'with the one in %s</b> (taken %s). Everything built on that map '
                   'since then is gone from the world - and there is no undo button '
                   'here, so the map’s name is typed rather than clicked.</div>'
@@ -3727,7 +3988,7 @@ def render_restore(store, archives, chosen=None, info=None, notes=(),
             '<form method=post action="/admin/restore/inspect">'
             '<fieldset><legend>1. Choose an archive</legend><div class=f>'
             '<select name=archive id=archivepick data-looked="%s">%s</select> '
-            '<button type=submit>Look inside</button>'
+            '<button class=second type=submit>Look inside</button>'
             '<div class=help>Nothing is changed by looking. The archive is opened and '
             'read, which is also how it is checked.</div></div></fieldset></form>'
             '%s'
@@ -3741,7 +4002,7 @@ def render_restore(store, archives, chosen=None, info=None, notes=(),
             '<input name=confirm id=runconfirm autocomplete=off placeholder="%s"> '
             '<label class=inline><input type=checkbox name=force> Restore even if '
             'players are on it</label> '
-            '<button type=submit id=runbtn%s>Restore this map</button>'
+            '<button class=second type=submit id=runbtn%s>Restore this map</button>'
             '<div class=help>Only the map you pick is stopped; the rest of the cluster '
             'keeps serving. Its current world is copied first, and the world being '
             'replaced is kept on disk afterwards - nothing is deleted. Worlds only: '
@@ -3806,7 +4067,7 @@ def render_savepoints(by_map, job=None, limit=6, wipe_times=""):
     busy = (job or {}).get("state") == "running"
     return ('<form method=post action="/admin/restore/point" id=pointform>'
             '<fieldset><legend>Quick restore points</legend>'
-            '<div class=note>ARK saves every world every 15 minutes and keeps about '
+            '<div class=note><b class=kind>Note.</b> ARK saves every world every 15 minutes and keeps about '
             '<b>45 hours</b> of dated copies beside the live one. Rolling one map back '
             'to any of them takes a couple of minutes and stops only that map.</div>'
             '%s<table>%s</table>'
@@ -3820,7 +4081,7 @@ def render_savepoints(by_map, job=None, limit=6, wipe_times=""):
             '<label class=inline><input type=checkbox name=force value=1> restore even '
             'with players on that map</label>'
             '</fieldset></form>%s'
-            % ('<div class=note>Working: %s</div>' % _e((job or {}).get("step") or "")
+            % ('<div class=note><b class=kind>Working:</b> %s</div>' % _e((job or {}).get("step") or "")
                if busy else "", "".join(rows), POINT_CONFIRM_JS))
 
 
@@ -3842,7 +4103,7 @@ def _point_button(map_name, point, ghost=False, label=None, note=None):
             said += '<div class="help pointnote">%s</div>' % _e(note)
     return ('<button%s type=submit name=point value="%s|%s" data-confirm="%s">'
             '%s%s</button>'
-            % (" class=ghost" if ghost else "", _e(point["map"]), _e(point["name"]),
+            % (" class=ghost" if ghost else " class=second", _e(point["map"]), _e(point["name"]),
                _e(text), _e(label or point["ago"]), said))
 
 
@@ -3927,6 +4188,9 @@ RESTORE_PICK_JS = """
       n.textContent='That is not the archive that was looked inside. Press "Look '
                   + 'inside" first - nothing is restored from an archive that has '
                   + 'not been opened and checked.';
+      const k=document.createElement('b');
+      k.className='kind'; k.textContent='Not ready.';
+      n.insertBefore(k,n.firstChild); k.after(' ');
       (form||pick.parentNode).insertBefore(n,(form||pick).firstChild);
     } else if(!moved && n){ n.remove() }
   }
@@ -3940,7 +4204,7 @@ RESTORE_PICK_JS = """
 
 RESTORE_JS = """
 <div id=rswrap hidden>
-  <div class=note><strong>Restoring</strong> <span id=rsstep></span>
+  <div class=note><b class=kind>Working:</b> <strong>Restoring</strong> <span id=rsstep></span>
   <span id=rselapsed></span></div>
 </div>
 <script>
@@ -3972,9 +4236,9 @@ def render_backups(store, rows, message="", problem=""):
     """
     banner = ""
     if problem:
-        banner = '<div class=problem>%s</div>' % _e(problem)
+        banner = '<div class=problem><b class=kind>Broken.</b> %s</div>' % _e(problem)
     elif message:
-        banner = '<div class=note>%s</div>' % _e(message)
+        banner = '<div class=finished><b class=kind>Done.</b> %s</div>' % _e(message)
 
     times = str(store.get("backup_times") or "").strip()
     keep = store.get("backup_keep")
@@ -4004,8 +4268,8 @@ def render_backups(store, rows, message="", problem=""):
             'on purpose: it re-downloads for free and carrying it is what stops a '
             'backup being portable. Every archive is opened and checked after writing; '
             'one that cannot be read is discarded rather than kept.</div></div>'
-            '<div class=note>%s</div>'
-            '<div class=problem>These archives contain your admin/RCON password and '
+            '<div class=note><b class=kind>Note.</b> %s</div>'
+            '<div class=warn><b class=kind>Careful.</b> These archives contain your admin/RCON password and '
             'Discord token, because a restore without them is not a restore. They are '
             'written owner-only (0600). Encrypt them before copying anywhere else.</div>'
             '</fieldset>'
@@ -4023,16 +4287,16 @@ def render_cloud(store, state, remote=None, message="", problem="", warning=""):
     from . import cloud as cloudlib
     banner = ""
     if problem:
-        banner = '<div class=problem>%s</div>' % _e(problem)
+        banner = '<div class=problem><b class=kind>Broken.</b> %s</div>' % _e(problem)
     elif warning:
-        banner = '<div class=warn>%s</div>' % _e(warning)
+        banner = '<div class=warn><b class=kind>Not set up.</b> %s</div>' % _e(warning)
     elif message:
-        banner = '<div class=note>%s</div>' % _e(message)
+        banner = '<div class=finished><b class=kind>Done.</b> %s</div>' % _e(message)
 
     if not state.get("rclone_ok"):
-        return banner + ('<div class=problem>%s</div>' % _e(state.get("rclone_detail", "")))
+        return banner + ('<div class=problem><b class=kind>Broken.</b> %s</div>' % _e(state.get("rclone_detail", "")))
     if not state.get("encryption_ok"):
-        return banner + ('<div class=problem>This build cannot encrypt, so connecting a '
+        return banner + ('<div class=warn><b class=kind>Not available.</b> This build cannot encrypt, so connecting a '
                          'cloud is disabled.</div>')
 
     if state.get("connected"):
@@ -4058,7 +4322,7 @@ def render_cloud(store, state, remote=None, message="", problem="", warning=""):
                 # has to be typed. The passphrase itself is never shown here: pointing
                 # at it is the help this can safely give.
                 '<form method=post action="/admin/cloud/disconnect">'
-                '<div class=problem><b>Disconnecting deletes the encryption '
+                '<div class=warn><b class=kind>Cannot be undone.</b> <b>Disconnecting deletes the encryption '
                 'passphrase.</b> Every archive already off-site stays on the provider '
                 'and becomes permanently unreadable - by you, and by Obelisk. This '
                 'cannot be undone, and no copy is kept.'
@@ -4072,7 +4336,7 @@ def render_cloud(store, state, remote=None, message="", problem="", warning=""):
                 '<fieldset><legend>Off-site copies</legend>'
                 '<table><tr><th>Archive</th><th class=num>Size</th><th>When</th></tr>%s</table>'
                 '<form method=post action="/admin/cloud/push" style="margin-top:12px">'
-                '<button type=submit>Upload the newest backup now</button></form>'
+                '<button class=second type=submit>Upload the newest backup now</button></form>'
                 '</fieldset>'
                 '<fieldset><legend>Restore from the cloud</legend>'
                 '<form method=post action="/admin/cloud/pull">'
@@ -4116,7 +4380,7 @@ def render_cloud(store, state, remote=None, message="", problem="", warning=""):
             '<input type=text name=access_key_id placeholder="access key id"> '
             '<input type=password name=secret_access_key placeholder="secret key">'
             '<div class=help>Only for providers that use keys instead of a sign-in.</div></div>'
-            '<button type=submit>Connect and test</button>'
+            '<button class=second type=submit>Connect and test</button>'
             '<div class=help style="margin-top:8px">Nothing is called connected until a '
             'test upload path actually answers.</div>'
             '</fieldset></form>' % opts)

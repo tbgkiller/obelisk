@@ -140,14 +140,46 @@ def build_app(store, docker=None):
         token = str(store.get("admin_token") or "")
         return bool(token) and request.cookies.get(COOKIE) == token
 
-    def chrome(body, title, nav_on=""):
+    def chrome(body, title, nav_on="", signed_in=True):
         ok, msg = docker
         if not ok:
-            body = ('<div class=problem><strong>Docker not connected.</strong> %s '
+            body = ('<div class=problem><b class=kind>Broken.</b> <strong>Docker not connected.</strong> %s '
                     'Obelisk is running and you can finish setup, but it cannot create '
                     'or manage map containers until this is fixed.</div>%s'
                     % (ui._e(msg), body))
-        return web.Response(text=ui.page(title, body, nav_on), content_type="text/html")
+        # The tab count and the footer line are facts about the cluster, and the page
+        # somebody sees before signing in is not the place for them: anyone on the
+        # network can open that one.
+        if not signed_in:
+            return web.Response(text=ui.page(title, body, nav_on), content_type="text/html")
+        return web.Response(text=ui.page(title, body, nav_on, waiting=_waiting_count(),
+                                         foot=_foot()),
+                            content_type="text/html")
+
+    def _waiting_count():
+        """How many changes are waiting, for the count on the Cluster tab.
+
+        The same list the pending panel draws, counted - a staged build included. The
+        first version counted only queued settings, so with a build staged the tab said
+        nothing was waiting while the panel under it listed one change.
+        """
+        try:
+            rows, primed = _waiting()
+            return len(rows) + (1 if primed else 0)
+        except Exception as e:                       # noqa: BLE001 - never a blank page
+            log.warning("could not count the waiting changes: %s", e)
+            return 0
+
+    def _foot():
+        """The footer's line: the build, the background jobs, the last backup."""
+        try:
+            newest = max((b.get("mtime") or 0 for b in backupctl.listing(store)),
+                         default=0)
+            return ui.foot_line(VERSION_INFO.get("commit") or "",
+                                len(loopguard.failing()), newest or None)
+        except Exception as e:                       # noqa: BLE001 - never a blank page
+            log.warning("could not build the footer line: %s", e)
+            return ""
 
     # Wrong sign-in attempts, so a password cannot be guessed at full speed. One shared
     # count rather than one per address: behind Unraid's bridge every browser can look
@@ -163,8 +195,8 @@ def build_app(store, docker=None):
         if store.data.get("setup_done"):
             return chrome(ui.render_setup(setup_needed=False, error=error,
                                           has_password=webpass.is_set(store)),
-                          "Sign in to Obelisk")
-        return chrome(ui.render_setup(error=error), "Set up Obelisk")
+                          "Sign in to Obelisk", signed_in=False)
+        return chrome(ui.render_setup(error=error), "Set up Obelisk", signed_in=False)
 
     async def setup_page(request):
         if authed(request):
@@ -451,7 +483,7 @@ def build_app(store, docker=None):
             _reguard()
             await _restage_if_needed(restage)
         except Invalid as e:
-            return chrome('<div class=problem>%s</div>%s'
+            return chrome('<div class=warn><b class=kind>Not saved.</b> %s</div>%s'
                           % (ui._e(str(e)), _settings_body()),
                           "Obelisk settings", "/admin")
         where = _safe_back(form.get("back"))
@@ -618,7 +650,7 @@ def build_app(store, docker=None):
             if said:
                 if said.get("where") in ("who", "bans", "cap", "maps"):
                     block = ui.warn_block(said["problem"]) if said["problem"] else (
-                        '<div class=note>%s</div>' % ui._e(said["message"]))
+                        '<div class=finished><b class=kind>Done.</b> %s</div>' % ui._e(said["message"]))
                     if said["where"] == "bans":
                         bans_notice = block
                     elif said["where"] == "cap":
@@ -655,14 +687,14 @@ def build_app(store, docker=None):
         st = clusterctl.status(store)
         banner = ""
         if problem:
-            banner = '<div class=problem>%s</div>' % ui._e(problem)
+            banner = '<div class=problem><b class=kind>Broken.</b> %s</div>' % ui._e(problem)
         elif refusal:
             # Already styled, and amber rather than red: a stop refused because people
             # are playing is the same kind of answer as a restore refused for the same
             # reason, and nothing has happened yet either way.
             banner = refusal
         elif message:
-            banner = '<div class=note>%s</div>' % ui._e(message)
+            banner = '<div class=finished><b class=kind>Done.</b> %s</div>' % ui._e(message)
         # A background loop failing the same way over and over, said at the top in red
         # rather than left in a log. 11 October was one of these for a whole day.
         banner = ui.render_loop_failures(loopguard.failing()) + banner
@@ -706,10 +738,15 @@ def build_app(store, docker=None):
         # inside it, so the server-rendered paint and the polled one are the same
         # element rather than two of them stacked.
         launched = bool((st or {}).get("compose_exists"))
+        # Rendered first because the plan below has to know whether it is there: the
+        # page gets one filled button, and when changes are waiting it is this panel's
+        # Apply now rather than the plan's Launch.
+        waiting = _pending_panel()
         return (banner + ui.render_jump(launched) + _summary_band(st)
-                + _pending_panel() + _update_panel() +
+                + waiting + _update_panel() +
                 ui.render_stop_job(_sjob_live()) + ui.STOP_JS +
                 ui.render_cluster(store, plan, status=_label_services(st),
+                                  main_action="name=apply" not in waiting,
                                   roster=_roster_now(),
                                   web_address=_web_address(),
                                   maps_editor=ui.render_maps_editor(
@@ -792,25 +829,34 @@ def build_app(store, docker=None):
                                   ("  [%s]" % r["map"]) if r["map"] else "")
             for r in pendingctl.rows(store))
 
+    def _waiting():
+        """What is waiting to be applied: (queued settings, staged build or None).
+
+        One function because two places say it - the pending panel and the count on
+        the Cluster tab - and they have to give the same answer.
+        """
+        ready = updatesctl.primed(store)
+        primed = None
+        # The same question the update panel asks and the apply refuses with, and
+        # it has to be asked here too. A primed record is not a change waiting: with
+        # staging set to always, the staging server rehearses the build already
+        # running as routine bookkeeping, and listing that as pending drew a row
+        # reading 25117056 -> 25117056 - an arrow from a build to itself - counted
+        # it in "1 change pending", and offered an enabled Apply. The engine refuses
+        # it, so nothing would have been restarted; the cost is an operator who
+        # commits to a restart, waits, and gets bounced by a page that had already
+        # said the opposite three inches lower down. One fact, two panels, one
+        # answer.
+        if ready and updatesctl.staged_worth_applying(
+                store, ark_root=_ark_root())[0]:
+            primed = dict(ready,
+                          running=(ARK_UPDATE.get("build") or {}).get("running"))
+        return pendingctl.rows(store), primed
+
     def _pending_panel(players=None):
         try:
-            ready = updatesctl.primed(store)
-            primed = None
-            # The same question the update panel asks and the apply refuses with, and
-            # it has to be asked here too. A primed record is not a change waiting: with
-            # staging set to always, the staging server rehearses the build already
-            # running as routine bookkeeping, and listing that as pending drew a row
-            # reading 25117056 -> 25117056 - an arrow from a build to itself - counted
-            # it in "1 change pending", and offered an enabled Apply. The engine refuses
-            # it, so nothing would have been restarted; the cost is an operator who
-            # commits to a restart, waits, and gets bounced by a page that had already
-            # said the opposite three inches lower down. One fact, two panels, one
-            # answer.
-            if ready and updatesctl.staged_worth_applying(
-                    store, ark_root=_ark_root())[0]:
-                primed = dict(ready,
-                              running=(ARK_UPDATE.get("build") or {}).get("running"))
-            return ui.render_pending(pendingctl.rows(store), job=ujob,
+            rows, primed = _waiting()
+            return ui.render_pending(rows, job=ujob,
                                      players=players, primed=primed)
         except Exception as e:                       # noqa: BLE001 - never a blank page
             log.warning("could not render pending changes: %s", e)
@@ -866,7 +912,7 @@ def build_app(store, docker=None):
                         "map.")
             else:
                 rest = "Launch it below."
-            note = '<div class=note>Cluster not running. %s</div>' % rest
+            note = '<div class=note><b class=kind>Note.</b> Cluster not running. %s</div>' % rest
         return (note + _dashboard()
                 + ui.render_status(_label_services(st), players=_players_now(),
                                    addresses=_addresses(),
@@ -2037,7 +2083,7 @@ def build_app(store, docker=None):
             if said.get("part") == "console":
                 refusal = refusal or said.get("refusal") or said.get("problem")
             elif said.get("message") or said.get("problem") or said.get("refusal"):
-                notice = ('<div class=note>%s</div>' % ui._e(said["message"])
+                notice = ('<div class=finished><b class=kind>Done.</b> %s</div>' % ui._e(said["message"])
                           if said.get("message") else
                           ui.warn_block(said.get("problem") or said.get("refusal")))
         try:

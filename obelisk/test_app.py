@@ -155,6 +155,13 @@ async def run():
     _sb = await (await _stranger.get("/setup")).text()
     check("after setup it reads as a sign-in, not a first-time setup",
           "Welcome back" in _sb and "First time?" not in _sb, _sb[:2000])
+    # Anyone on the network can open this page. The tab count and the footer line are
+    # facts about the cluster - how many changes are queued, which build, when the
+    # last backup ran - and they are for whoever has signed in.
+    check("the signed-out page says nothing about the cluster in its shell",
+          "<div class=foot>Obelisk</div>" in _sb and "class=cnt" not in _sb
+          and "background job" not in _sb and "backup" not in _from(_sb, "<div class=foot>"),
+          _from(_sb, "<div class=foot>")[:200])
     check("and says setup is not being repeated", "Setup is already done" in _sb)
     check("and says how to read the code without the log", "<code>code</code>" in _sb
           and "Console" in _sb)
@@ -789,8 +796,9 @@ check("and Obelisk never applies its own update",
 _vh = ui.render_version({"commit": "302b121abc", "digest": "sha256:aaaa1111bbbb",
                          "published": "sha256:cccc2222dddd", "update_available": True,
                          "problem": ""})
-check("an available update is shown as a problem, not a footnote",
-      "class=problem" in _vh and "An update is available" in _vh, _vh[:200])
+check("an available update is called out, not left as a footnote",
+      "<div class=warn><b class=kind>Not up to date.</b>" in _vh
+      and "An update is available" in _vh, _vh[:200])
 check("and points at the Unraid button rather than offering its own",
       "Apply Update" in _vh and "Force Update" in _vh)
 check("it reassures that saves survive", "saves are untouched" in _vh)
@@ -1591,14 +1599,14 @@ finally:
     _appmod.backupctl.push_offsite = _real_push
 
 check("a failed upload renders in the problem slot, not the note slot",
-      ('<div class=problem>' + ui._e(_FAIL_TEXT)) in _bad_body,
+      ('<div class=problem><b class=kind>Broken.</b> ' + ui._e(_FAIL_TEXT)) in _bad_body,
       _bad_body[:300])
 check("and says in as many words that it did not happen",
       "did NOT" in _bad_body, "did NOT" in _bad_body)
 check("a failed upload is never dressed as a note",
       ('<div class=note>' + ui._e(_FAIL_TEXT)) not in _bad_body)
-check("a successful upload renders in the note slot",
-      ('<div class=note>' + ui._e(_OK_TEXT)) in _ok_body, _ok_body[:300])
+check("a successful upload is said as done",
+      ('<div class=finished><b class=kind>Done.</b> ' + ui._e(_OK_TEXT)) in _ok_body, _ok_body[:300])
 check("and is not dressed as a problem",
       ('<div class=problem>' + ui._e(_OK_TEXT)) not in _ok_body)
 check("the upload was actually attempted every time", len(_pushed) == 3, _pushed)
@@ -1607,7 +1615,7 @@ check("the upload was actually attempted every time", len(_pushed) == 3, _pushed
 # grey was, pointed the other way - it says something broke when what happened is
 # that a step was never taken.
 check("an unconfigured cloud renders as a warning, not a problem",
-      ('<div class=warn>' + ui._e(_UNCONF_TEXT)) in _unc_body, _unc_body[:300])
+      ('<div class=warn><b class=kind>Not set up.</b> ' + ui._e(_UNCONF_TEXT)) in _unc_body, _unc_body[:300])
 check("and is not dressed in red",
       ('<div class=problem>' + ui._e(_UNCONF_TEXT)) not in _unc_body)
 check("nor dressed as a note, which would read as an upload that happened",
@@ -1904,23 +1912,23 @@ _fail_body = _restore_page(job=_failed_job)
 _done_body = _restore_page(job=_done_job)
 
 check("a refusal is rendered amber, not red",
-      ('<div class="warn">' + ui._e(_refused_job["message"])) in _ref_body,
+      ('<div class=warn><b class=kind>Not restored.</b> ' + ui._e(_refused_job["message"])) in _ref_body,
       _ref_body[:200])
 check("and never in the problem class",
-      ('<div class="problem">' + ui._e(_refused_job["message"])) not in _ref_body)
+      "class=problem" not in _ref_body.split("<form")[0])
 check("a restore that actually broke is still red",
-      ('<div class="problem">' + ui._e(_failed_job["message"])) in _fail_body,
+      ('<div class=problem><b class=kind>Broken.</b> ' + ui._e(_failed_job["message"])) in _fail_body,
       _fail_body[:200])
 check("and is not softened to a warning",
-      ('<div class="warn">' + ui._e(_failed_job["message"])) not in _fail_body)
-check("a restore that worked is still a note",
-      ('<div class="note">' + ui._e(_done_job["message"])) in _done_body,
+      "class=warn" not in _fail_body.split("<form")[0])
+check("a restore that worked is said as done",
+      ('<div class=finished><b class=kind>Done.</b> ' + ui._e(_done_job["message"])) in _done_body,
       _done_body[:200])
 
 # the route's own refusals are the same kind of answer, and were the same red
 _route_ref = _restore_page(refusal="Type The Island to confirm.")
 check("a refusal from the page's own guards is amber too",
-      "<div class=warn>Type The Island to confirm." in _route_ref, _route_ref[:200])
+      "<div class=warn><b class=kind>Not restored.</b> Type The Island to confirm." in _route_ref, _route_ref[:200])
 check("while a real problem passed to the same page is still red",
       "<div class=problem>" in _restore_page(problem="No such archive."),
       "problem slot lost")
@@ -2232,14 +2240,14 @@ _bad_html = ui.render_stop_job(_bad_job)
 
 check("a stop that worked says so on the page, not only in Discord",
       ui._e(_STOPPED_MSG) in _good_html, _good_html)
-check("as a note, because it is what was asked for",
-      '<div class="note">' in _good_html, _good_html)
+check("as done, because it is what was asked for",
+      '<div class=finished><b class=kind>Done.</b>' in _good_html, _good_html)
 check("and it confirms the action rather than describing a state",
       "untouched" in _good_html and "Launch brings it back" in _good_html, _good_html)
 check("a stop that failed shows the reason",
       "no such network" in _bad_html, _bad_html)
 check("in red, because something is wrong",
-      '<div class="problem">' in _bad_html, _bad_html)
+      '<div class=problem><b class=kind>Broken.</b>' in _bad_html, _bad_html)
 check("the result is read from the message, not from the step",
       ui._e(_FAILED_MSG) in _bad_html, _bad_html)
 check("a bare step of 'failed' never becomes the whole banner",
@@ -2352,14 +2360,14 @@ finally:
 check("the status endpoint carries the result once the stop is over",
       _j_ok.get("ok") is True and _STOPPED_MSG in (_j_ok.get("message") or ""), _j_ok)
 check("and the html it hands the page is the result banner",
-      '<div class="note">' in (_j_ok.get("html") or ""), _j_ok.get("html"))
+      '<div class=finished>' in (_j_ok.get("html") or ""), _j_ok.get("html"))
 check("a reload after a successful stop still shows what happened",
       ui._e(_STOPPED_MSG) in _page_ok, _page_ok[-800:])
 check("a failed stop carries its reason in the status too",
       _j_bad.get("ok") is False and "no such network" in (_j_bad.get("message") or ""),
       _j_bad)
 check("and a reload after it shows the reason in red",
-      "no such network" in _page_bad and '<div class="problem">' in _page_bad,
+      "no such network" in _page_bad and '<div class=problem>' in _page_bad,
       _page_bad[-800:])
 check("neither page stacks two stop panels",
       _page_ok.count("id=stopwrap") == 1 and _page_bad.count("id=stopwrap") == 1,
@@ -2622,12 +2630,12 @@ _sp_ref_body = ui.render_restore(_b3store, _ARCS, chosen=_ARC_A, info=dict(_INFO
 _sp_fail_body = ui.render_restore(_b3store, _ARCS, chosen=_ARC_A, info=dict(_INFO),
                                   notes=[], savepoints_by_map=[], job=_sp_failed_job)
 check("a refused save-point restore renders amber",
-      ('<div class="warn">' + ui._e(_sp_refused_job["message"])) in _sp_ref_body,
+      ('<div class=warn><b class=kind>Not restored.</b> ' + ui._e(_sp_refused_job["message"])) in _sp_ref_body,
       _sp_ref_body[:200])
 check("not red", ('<div class="problem">' + ui._e(_sp_refused_job["message"]))
       not in _sp_ref_body)
 check("a save-point restore that actually broke is still red",
-      ('<div class="problem">' + ui._e(_sp_failed_job["message"])) in _sp_fail_body,
+      ('<div class=problem><b class=kind>Broken.</b> ' + ui._e(_sp_failed_job["message"])) in _sp_fail_body,
       _sp_fail_body[:200])
 
 
@@ -3314,8 +3322,8 @@ check("as ServerChatToPlayer with the name quoted",
 check("and the page says it was sent, naming who and where",
       "Message sent to Bob on The Island." in _ok_body,
       _ok_body[_ok_body.find("Message sent") - 60:][:200])
-check("as a note, because it worked",
-      "<div class=note>Message sent" in _ok_body, _ok_body[:400])
+check("as done, because it worked",
+      "<div class=finished><b class=kind>Done.</b> Message sent" in _ok_body, _ok_body[:400])
 check("it never claims the player read it",
       "messaged" not in _ok_body.lower() and "delivered" not in _ok_body.lower(),
       "the page claimed more than RCON can tell it")
@@ -5791,6 +5799,9 @@ for _anchor, _title in (("backups", "Back up"), ("cloud", "Off-site"),
     check("which is the word the jump row used to get here",
           ('<a href="#%s">%s</a>' % (_anchor, _title)) in _data_pg4,
           _window(_data_pg4, "<div class=jump>", 300))
+_filled4 = _re.findall(r"<button(?![^>]*\bclass=)[^>]*>([^<]*)", _data_pg4)
+check("the data page has one filled button, and it is the safe one",
+      _filled4 == ["Back up now"], _filled4)
 check("the headings come before the boxes they head",
       _in_order(_data_pg4, "<h2 class=areah>Back up</h2>", "Back up now",
                 "<h2 class=areah>Off-site</h2>", "<h2 class=areah>Restore</h2>",
@@ -6869,8 +6880,8 @@ check("and the form it is about is open, not folded away behind the refusal",
 check("defining a map is accepted", _ok43[0] == 302, _ok43[0])
 check("and says so where the editor is",
       any("now a map this cluster can run" in n.split("</div>")[0]
-          for n in _maps43(_ok43).split("<div class=note>")[1:]),
-      _window(_maps43(_ok43), "<div class=note>", 300))
+          for n in _maps43(_ok43).split("<div class=finished>")[1:]),
+      _window(_maps43(_ok43), "<div class=finished>", 300))
 check("the entry lands in the catalogue",
       [e["key"] for e in _cat43(_ok43) or []] == ["svart"], _cat43(_ok43))
 check("with the level name it was given",
@@ -6994,8 +7005,8 @@ check("a map this cluster is not running can be forgotten", _gone44[0] == 302,
 check("and the catalogue no longer has it", _cat43(_gone44) == [], _cat43(_gone44))
 check("said plainly, including what was not deleted",
       any("world and its settings are untouched" in n.split("</div>")[0]
-          for n in _maps43(_gone44).split("<div class=note>")[1:]),
-      _window(_maps43(_gone44), "<div class=note>", 300))
+          for n in _maps43(_gone44).split("<div class=finished>")[1:]),
+      _window(_maps43(_gone44), "<div class=finished>", 300))
 check("and the map list is not touched by it",
       (_gone44[4].get("cluster") or {}).get("maps") == "island",
       (_gone44[4].get("cluster") or {}).get("maps"))
@@ -7982,6 +7993,20 @@ async def _two_panels():
               _window(body, "name=apply", 260))
         check("and the update panel no longer says there is nothing to apply",
               "Apply is off" not in body, _window(body, "Apply is off", 300))
+        # One filled button to a page. With a change waiting, three panels on this
+        # page each had one: Apply now here, Apply now in the update panel, and the
+        # plan's Apply and restart.
+        _filled2p = _re.findall(r"<button(?![^>]*\bclass=)[^>]*>([^<]*)", body)
+        check("and it is the page's one filled button",
+              _filled2p == ["Apply now"], _filled2p)
+        # The same fact on the tab: one change is waiting, and the Cluster tab says so
+        # on every page, in the footer's company.
+        check("the Cluster tab carries the count of waiting changes",
+              'class=cnt title="1 change waiting to be applied">1</span>' in body,
+              _window(body, "<nav>", 300))
+        check("and the footer says how the instance is",
+              "no background job is failing" in _from(body, "<div class=foot>"),
+              _from(body, "<div class=foot>")[:200])
     finally:
         await client.close()
         _appmod.ARK_UPDATE.clear()
